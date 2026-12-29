@@ -546,7 +546,6 @@ static void _msm_drm_commit_work_cb(struct kthread_work *work)
 
 	struct pm_qos_request req = {
 		.type = PM_QOS_REQ_AFFINE_CORES,
-		.cpus_affine = BIT(raw_smp_processor_id())
 	};
 
         ktime_t start, end;
@@ -560,6 +559,8 @@ static void _msm_drm_commit_work_cb(struct kthread_work *work)
 	 * and restrict the current CPU to shallow idle states so that it won't
 	 * take too long to resume after waiting for the prior commit to finish.
 	 */
+	cpumask_clear(&req.cpus_affine);
+	cpumask_set_cpu(raw_smp_processor_id(), &req.cpus_affine);
 	pm_qos_add_request(&req, PM_QOS_CPU_DMA_LATENCY, 100);
 	SDE_ATRACE_BEGIN("complete_commit");
 	complete_commit(commit);

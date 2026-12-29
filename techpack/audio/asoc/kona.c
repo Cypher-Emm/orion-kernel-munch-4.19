@@ -5355,10 +5355,16 @@ err:
 
 static int msm_fe_qos_prepare(struct snd_pcm_substream *substream)
 {
+	cpumask_t mask;
+
 	if (pm_qos_request_active(&substream->latency_pm_qos_req))
 		pm_qos_remove_request(&substream->latency_pm_qos_req);
 
-	substream->latency_pm_qos_req.cpus_affine = BIT(1) | BIT(2);
+	cpumask_clear(&mask);
+	cpumask_set_cpu(1, &mask); /* affine to core 1 */
+	cpumask_set_cpu(2, &mask); /* affine to core 2 */
+	cpumask_copy(&substream->latency_pm_qos_req.cpus_affine, &mask);
+	substream->latency_pm_qos_req.type = PM_QOS_REQ_AFFINE_CORES;
 
 	pm_qos_add_request(&substream->latency_pm_qos_req,
 			  PM_QOS_CPU_DMA_LATENCY,
@@ -8465,7 +8471,9 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 				    get_hw_version_platform() == HARDWARE_PLATFORM_ENUMA ||
 				    get_hw_version_platform() == HARDWARE_PLATFORM_ELISH ||
 				    get_hw_version_platform() == HARDWARE_PLATFORM_PSYCHE ||
+#ifdef HARDWARE_PLATFORM_DAGU
 				    get_hw_version_platform() == HARDWARE_PLATFORM_DAGU ||
+#endif
 				    get_hw_version_platform() == HARDWARE_PLATFORM_CAS) {
 					memcpy(msm_kona_dai_links + total_links,
 						tert_mi2s_rx_cs35l41_dai_links,
@@ -8479,12 +8487,14 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 						sizeof(pri_mi2s_rx_tfa9874_dai_links));
 					total_links += ARRAY_SIZE(pri_mi2s_rx_tfa9874_dai_links);
 					dev_info(dev, "%s: Using pri_mi2s_rx_tfa9874_dai_links\n", __func__);
+#ifdef HARDWARE_PLATFORM_PIPA
 				} else if (get_hw_version_platform() == HARDWARE_PLATFORM_PIPA) {
 					memcpy(msm_kona_dai_links + total_links,
 						tert_mi2s_rx_aw882xx_dai_links,
 						sizeof(tert_mi2s_rx_aw882xx_dai_links));
 					total_links += ARRAY_SIZE(tert_mi2s_rx_aw882xx_dai_links);
 					dev_info(dev, "%s: Using tert_mi2s_rx_aw882xx_dai_links\n", __func__);
+#endif
 				}
 #endif
 #ifdef CONFIG_BOARD_XIAOMI_SM7250
