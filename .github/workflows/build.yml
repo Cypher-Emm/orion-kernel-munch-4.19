@@ -49,9 +49,9 @@ jobs:
             libelf-dev libssl-dev python3 rsync unzip xz-utils zip \
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
-      - name: Cache AOSP Clang
+      - name: Restore AOSP Clang cache
         id: cache-clang
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/clang
           key: aosp-clang-13289611
@@ -70,6 +70,13 @@ jobs:
             rmdir "${nested[0]}"
           fi
           rm -f /tmp/clang.tar.xz
+
+      - name: Save AOSP Clang cache
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/clang
+          key: aosp-clang-13289611
 
       - name: Build Orion Kernel 4.19 zip
         id: build
