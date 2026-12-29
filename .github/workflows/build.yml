@@ -1,0 +1,160 @@
+name: Build Orion Kernel 4.19
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to build (main creates a Release; test uploads artifact only)"
+        required: true
+        type: choice
+        default: "main"
+        options:
+          - main
+          - test
+      release_tag:
+        description: "Release tag (used only on main, e.g. v1.0.0)"
+        required: false
+        type: string
+        default: "v1.0.0"
+      release_notes:
+        description: "Optional extra notes to include in the Release changelog"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 50
+          fetch-tags: true
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache cpio curl flex git \
+            libelf-dev libssl-dev python3 rsync unzip xz-utils zip \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
+      - name: Cache AOSP Clang
+        id: cache-clang
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/clang
+          key: aosp-clang-13289611
+
+      - name: Download AOSP Clang (13289611)
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "${{ github.workspace }}/clang"
+          curl -fsSL "https://github.com/Impqxr/aosp_clang_ci/releases/download/13289611/clang-13289611-linux-x86.tar.xz" -o /tmp/clang.tar.xz
+          tar -xf /tmp/clang.tar.xz -C "${{ github.workspace }}/clang"
+          # Flatten nested dir if present
+          shopt -s nullglob
+          nested=("${{ github.workspace }}"/clang/clang-*)
+          if [ "${#nested[@]}" -eq 1 ] && [ -d "${nested[0]}" ]; then
+            mv "${nested[0]}"/* "${{ github.workspace }}/clang/"
+            rmdir "${nested[0]}"
+          fi
+          rm -f /tmp/clang.tar.xz
+
+      - name: Build Orion Kernel 4.19 zip
+        id: build
+        env:
+          PATH: "${{ github.workspace }}/clang/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+          USE_CCACHE: "1"
+        run: |
+          set -euo pipefail
+          BRANCH="${{ inputs.branch }}"
+          RAW_TAG="${{ inputs.release_tag }}"
+          TAG="$(printf '%s' "${RAW_TAG:-v1.0.0}" | tr -cd 'A-Za-z0-9._-')"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          KVER="$(make -s kernelversion)"
+          if [ "$BRANCH" = "main" ]; then
+            ZIP_NAME="OrionKernel-${KVER}-Orion-munch-HyperOS-${TAG}.zip"
+            VERSION="${KVER}-Orion-${TAG}"
+          else
+            ZIP_NAME="OrionKernel-${KVER}-Orion-munch-HyperOS-test-${SHORT_SHA}.zip"
+            VERSION="${KVER}-Orion-test-${SHORT_SHA}"
+          fi
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "kver=$KVER" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+
+          clang --version | head -n 1
+          export ZIP_NAME VERSION
+          bash orion/build.sh
+
+      - name: Upload HyperOS kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrionKernel-4.19-HyperOS-${{ inputs.branch }}
+          path: out/${{ steps.build.outputs.zip_name }}
+
+      - name: Publish GitHub Release (main only)
+        if: steps.build.outputs.branch == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTRA_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.build.outputs.tag }}"
+          ZIP_NAME="${{ steps.build.outputs.zip_name }}"
+          KVER="${{ steps.build.outputs.kver }}"
+          SHORT_SHA="${{ steps.build.outputs.short_sha }}"
+
+          PREV_TAG="$(git tag --sort=-creatordate | grep -vxF "$TAG" | head -n 1 || true)"
+          if [ -n "$PREV_TAG" ]; then
+            CHANGES="$(git log --no-merges --pretty=format:'- %s (`%h`)' "${PREV_TAG}..HEAD")"
+            COMPARE_LINE="Changes since \`${PREV_TAG}\`:"
+          else
+            CHANGES="$(git log --no-merges -n 15 --pretty=format:'- %s (`%h`)')"
+            COMPARE_LINE="Release highlights:"
+          fi
+
+          {
+            echo "## Orion Kernel 4.19 \`${TAG}\`"
+            echo ""
+            echo "Standalone **HyperOS 1 / Android 14** Linux \`${KVER}\` kernel for POCO F4 (\`munch\`), built from \`main\` (\`${SHORT_SHA}\`)."
+            echo ""
+            if [ -n "$EXTRA_NOTES" ]; then
+              echo "### Notes"
+              echo "$EXTRA_NOTES"
+              echo ""
+            fi
+            echo "### Highlights"
+            echo "- Based on official Xiaomi \`MiCode/Xiaomi_Kernel_OpenSource\` (\`munch-s-oss\`)"
+            echo "- **BakaSU** (\`v4.2.0\` / \`32800\`, multi-manager: BakaSU, noroiSU, BjiiSu, KOWSU, KernelSU)"
+            echo "- **SuSFS v2.4.0** inline hooks"
+            echo "- **Bypass charging** (\`/sys/class/power_supply/battery/bypass_charging\`)"
+            echo "- Replaces \`boot\` \`Image\` only (preserves stock ramdisk, \`dtb\`, and \`dtbo\`)"
+            echo ""
+            echo "### Changelog"
+            echo "$COMPARE_LINE"
+            echo "$CHANGES"
+          } > /tmp/release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "out/$ZIP_NAME" --clobber
+            gh release edit "$TAG" --title "Orion Kernel 4.19 $TAG" --notes-file /tmp/release_notes.md
+          else
+            gh release create "$TAG" "out/$ZIP_NAME" \
+              --target "${GITHUB_SHA}" \
+              --title "Orion Kernel 4.19 $TAG" \
+              --notes-file /tmp/release_notes.md
+          fi
