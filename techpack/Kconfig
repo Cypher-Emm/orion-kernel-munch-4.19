@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "Xiaomi SM8250 Techpack Configuration"
+
+config BOARD_XIAOMI
+	bool "Xiaomi Family"
+	help
+	  This enables support for Xiaomi Family devices.
+
+config BOARD_XIAOMI_SM8250
+	bool "Xiaomi SM8250 Family"
+	depends on BOARD_XIAOMI
+	select ARCH_QCOM
+	select ARCH_KONA
+
+config BOARD_MUNCH
+	bool "POCO F4 / Redmi K40S (munch) platform"
+	depends on BOARD_XIAOMI
+	select BOARD_XIAOMI_SM8250
+	help
+	  This enables board-specific techpack rules for POCO F4 / Redmi K40S (munch).
+
+config CAMERA_NONEDXO
+	bool "Enable None-DXO Camera modifications"
+	help
+	  Enable None-DXO Camera modifications.
+
+config CAMERA_CAS
+	bool "Enable Xiaomi CAS Camera modifications"
+	help
+	  Enable Xiaomi CAS Camera modifications.
+
+endmenu
