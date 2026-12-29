@@ -3506,13 +3506,18 @@ static int smb5_init_batt_psy(struct smb5 *chip)
 
 	batt_cfg.drv_data = chg;
 	batt_cfg.of_node = chg->dev->of_node;
-	batt_cfg.attr_grp = smb5_batt_groups;
 	chg->batt_psy = devm_power_supply_register(chg->dev,
 					   &batt_psy_desc,
 					   &batt_cfg);
 	if (IS_ERR(chg->batt_psy)) {
 		pr_err("Couldn't register battery power supply\n");
 		return PTR_ERR(chg->batt_psy);
+	}
+
+	rc = sysfs_create_groups(&chg->batt_psy->dev.kobj, smb5_batt_groups);
+	if (rc < 0) {
+		pr_err("Couldn't create battery bypass sysfs group rc=%d\n", rc);
+		rc = 0;
 	}
 
 	return rc;
@@ -5335,6 +5340,8 @@ static int smb5_remove(struct platform_device *pdev)
 
 	smb5_free_interrupts(chg);
 	smblib_deinit(chg);
+	if (chg->batt_psy)
+		sysfs_remove_groups(&chg->batt_psy->dev.kobj, smb5_batt_groups);
 	sysfs_remove_groups(&chg->dev->kobj, smb5_groups);
 	platform_set_drvdata(pdev, NULL);
 
