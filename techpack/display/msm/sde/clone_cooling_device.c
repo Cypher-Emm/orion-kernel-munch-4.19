@@ -121,8 +121,8 @@ int backlight_clone_cdev_register(struct sde_clone_cdev *cdev_clone,
 		pr_err("Cooling device register failed\n");
 		return -EINVAL;
 	}
-
-	display_clone_count++;
+	else
+		display_clone_count++;
 
 	return 0;
 }

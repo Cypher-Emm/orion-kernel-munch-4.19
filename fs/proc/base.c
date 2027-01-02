@@ -798,6 +798,7 @@ static ssize_t delay_read(struct file *file, char __user *buf,
 	unsigned long flags;
 	u64 blkio_delay, swapin_delay, freepages_delay, binder_delay, slowpath_delay;
 	loff_t dummy_pos = 0;
+
 	if (!task)
 		return -ESRCH;
 
@@ -894,7 +895,7 @@ static ssize_t mem_rw(struct file *file, char __user *buf,
 	flags = FOLL_FORCE | (write ? FOLL_WRITE : 0);
 
 	while (count > 0) {
-		int this_len = min_t(int, count, PAGE_SIZE);
+		size_t this_len = min_t(size_t, count, PAGE_SIZE);
 
 		if (write && copy_from_user(page, buf, this_len)) {
 			copied = -EFAULT;
@@ -2796,7 +2797,6 @@ static int critical_rt_task_show(struct seq_file *m, void *v)
 		return -ESRCH;
 
 	if (p != current) {
-
 		if (!capable(CAP_SYS_NICE)) {
 			err = -EPERM;
 			goto out;
@@ -2822,7 +2822,7 @@ static int critical_rt_task_open(struct inode *inode, struct file *filp)
 }
 
 static ssize_t critical_rt_task_write(struct file *file, const char __user *buf,
-                                        size_t count, loff_t *offset)
+				      size_t count, loff_t *offset)
 {
 	struct inode *inode = file_inode(file);
 	struct task_struct *p;
@@ -2861,13 +2861,14 @@ out:
 }
 
 static const struct file_operations proc_pid_set_critical_rt_task_operations = {
-	.open		= critical_rt_task_open,
-	.read		= seq_read,
-	.write		= critical_rt_task_write,
-	.llseek		= seq_lseek,
-	.release	= single_release,
+	.open = critical_rt_task_open,
+	.read = seq_read,
+	.write = critical_rt_task_write,
+	.llseek = seq_lseek,
+	.release = single_release,
 };
 #endif
+
 #ifdef CONFIG_SF_BINDER
 static int sf_binder_task_show(struct seq_file *m, void *v)
 {
@@ -2880,7 +2881,6 @@ static int sf_binder_task_show(struct seq_file *m, void *v)
 		return -ESRCH;
 
 	if (p != current) {
-
 		if (!capable(CAP_SYS_NICE)) {
 			err = -EPERM;
 			goto out;
@@ -2906,7 +2906,7 @@ static int sf_binder_task_open(struct inode *inode, struct file *filp)
 }
 
 static ssize_t sf_binder_task_write(struct file *file, const char __user *buf,
-                                        size_t count, loff_t *offset)
+				    size_t count, loff_t *offset)
 {
 	struct inode *inode = file_inode(file);
 	struct task_struct *p;
@@ -2945,13 +2945,15 @@ out:
 }
 
 static const struct file_operations proc_pid_set_sf_binder_task_operations = {
-	.open		= sf_binder_task_open,
-	.read		= seq_read,
-	.write		= sf_binder_task_write,
-	.llseek		= seq_lseek,
-	.release	= single_release,
+	.open = sf_binder_task_open,
+	.read = seq_read,
+	.write = sf_binder_task_write,
+	.llseek = seq_lseek,
+	.release = single_release,
 };
 #endif
+
+#ifdef CONFIG_XIAOMI_MIUI
 static int critical_task_show(struct seq_file *m, void *v)
 {
 	struct inode *inode = m->private;
@@ -2963,7 +2965,6 @@ static int critical_task_show(struct seq_file *m, void *v)
 		return -ESRCH;
 
 	if (p != current) {
-
 		if (!capable(CAP_SYS_NICE)) {
 			err = -EPERM;
 			goto out;
@@ -2989,7 +2990,7 @@ static int critical_task_open(struct inode *inode, struct file *filp)
 }
 
 static ssize_t critical_task_write(struct file *file, const char __user *buf,
-                                        size_t count, loff_t *offset)
+				   size_t count, loff_t *offset)
 {
 	struct inode *inode = file_inode(file);
 	struct task_struct *p;
@@ -3028,11 +3029,11 @@ out:
 }
 
 static const struct file_operations proc_pid_set_critical_task_operations = {
-	.open		= critical_task_open,
-	.read		= seq_read,
-	.write		= critical_task_write,
-	.llseek		= seq_lseek,
-	.release	= single_release,
+	.open = critical_task_open,
+	.read = seq_read,
+	.write = critical_task_write,
+	.llseek = seq_lseek,
+	.release = single_release,
 };
 
 static int top_app_show(struct seq_file *m, void *v)
@@ -3046,7 +3047,6 @@ static int top_app_show(struct seq_file *m, void *v)
 		return -ESRCH;
 
 	if (p != current) {
-
 		if (!capable(CAP_SYS_NICE)) {
 			err = -EPERM;
 			goto out;
@@ -3072,7 +3072,7 @@ static int top_app_open(struct inode *inode, struct file *filp)
 }
 
 static ssize_t top_app_write(struct file *file, const char __user *buf,
-                                        size_t count, loff_t *offset)
+			     size_t count, loff_t *offset)
 {
 	struct inode *inode = file_inode(file);
 	struct task_struct *p;
@@ -3111,12 +3111,13 @@ out:
 }
 
 static const struct file_operations proc_pid_set_top_app_operations = {
-	.open		= top_app_open,
-	.read		= seq_read,
-	.write		= top_app_write,
-	.llseek		= seq_lseek,
-	.release	= single_release,
+	.open = top_app_open,
+	.read = seq_read,
+	.write = top_app_write,
+	.llseek = seq_lseek,
+	.release = single_release,
 };
+#endif
 
 static struct dentry *proc_pident_instantiate(struct dentry *dentry,
 	struct task_struct *task, const void *ptr)
@@ -3199,6 +3200,13 @@ out:
 }
 
 #ifdef CONFIG_SECURITY
+static int proc_pid_attr_open(struct inode *inode, struct file *file)
+{
+	file->private_data = NULL;
+	__mem_open(inode, file, PTRACE_MODE_READ_FSCREDS);
+	return 0;
+}
+
 static ssize_t proc_pid_attr_read(struct file * file, char __user * buf,
 				  size_t count, loff_t *ppos)
 {
@@ -3227,6 +3235,10 @@ static ssize_t proc_pid_attr_write(struct file * file, const char __user * buf,
 	struct task_struct *task;
 	void *page;
 	int rv;
+
+	/* A task may only write when it was the opener. */
+	if (file->private_data != current->mm)
+		return -EPERM;
 
 	rcu_read_lock();
 	task = pid_task(proc_pid(inode), PIDTYPE_PID);
@@ -3273,9 +3285,11 @@ out:
 }
 
 static const struct file_operations proc_pid_attr_operations = {
+	.open		= proc_pid_attr_open,
 	.read		= proc_pid_attr_read,
 	.write		= proc_pid_attr_write,
 	.llseek		= generic_file_llseek,
+	.release	= mem_release,
 };
 
 static const struct pid_entry attr_dir_stuff[] = {
@@ -3742,6 +3756,7 @@ static const struct file_operations proc_setgroups_operations = {
 };
 #endif /* CONFIG_USER_NS */
 
+
 #ifdef CONFIG_PERF_HUMANTASK
 static ssize_t human_task_read(struct file *file, char __user *buf,
 		size_t count, loff_t *ppos)
@@ -3830,7 +3845,7 @@ static const struct pid_entry tgid_base_stuff[] = {
 	DIR("task",       S_IRUGO|S_IXUGO, proc_task_inode_operations, proc_task_operations),
 	DIR("fd",         S_IRUSR|S_IXUSR, proc_fd_inode_operations, proc_fd_operations),
 	DIR("map_files",  S_IRUSR|S_IXUSR, proc_map_files_inode_operations, proc_map_files_operations),
-	DIR("fdinfo",     S_IRUSR|S_IXUSR, proc_fdinfo_inode_operations, proc_fdinfo_operations),
+	DIR("fdinfo",     S_IRUGO|S_IXUGO, proc_fdinfo_inode_operations, proc_fdinfo_operations),
 	DIR("ns",	  S_IRUSR|S_IXUGO, proc_ns_dir_inode_operations, proc_ns_dir_operations),
 #ifdef CONFIG_NET
 	DIR("net",        S_IRUGO|S_IXUGO, proc_net_inode_operations, proc_net_operations),
@@ -3875,7 +3890,7 @@ static const struct pid_entry tgid_base_stuff[] = {
 	REG("mountinfo",  S_IRUGO, proc_mountinfo_operations),
 	REG("mountstats", S_IRUSR, proc_mountstats_operations),
 #ifdef CONFIG_PROCESS_RECLAIM
-	REG("reclaim", S_IWUSR|S_IWGRP|S_IWOTH, proc_reclaim_operations),
+	REG("reclaim", 0222, proc_reclaim_operations),
 #endif
 #ifdef CONFIG_PROC_PAGE_MONITOR
 	REG("clear_refs", S_IWUSR, proc_clear_refs_operations),
@@ -3935,8 +3950,10 @@ static const struct pid_entry tgid_base_stuff[] = {
 	REG("timers",	  S_IRUGO, proc_timers_operations),
 #endif
 	REG("timerslack_ns", S_IRUGO|S_IWUGO, proc_pid_set_timerslack_ns_operations),
+#ifdef CONFIG_XIAOMI_MIUI
 	REG("top_app", S_IRUGO|S_IWUGO, proc_pid_set_top_app_operations),
 	REG("critical_task", S_IRUGO|S_IWUGO, proc_pid_set_critical_task_operations),
+#endif
 #ifdef CONFIG_PERF_CRITICAL_RT_TASK
 	REG("critical_rt_task", S_IRUGO|S_IWUGO, proc_pid_set_critical_rt_task_operations),
 #endif
@@ -4243,7 +4260,8 @@ static int proc_tid_comm_permission(struct inode *inode, int mask)
 }
 
 static const struct inode_operations proc_tid_comm_inode_operations = {
-		.permission = proc_tid_comm_permission,
+		.setattr	= proc_setattr,
+		.permission	= proc_tid_comm_permission,
 };
 
 /*
@@ -4251,7 +4269,7 @@ static const struct inode_operations proc_tid_comm_inode_operations = {
  */
 static const struct pid_entry tid_base_stuff[] = {
 	DIR("fd",        S_IRUSR|S_IXUSR, proc_fd_inode_operations, proc_fd_operations),
-	DIR("fdinfo",    S_IRUSR|S_IXUSR, proc_fdinfo_inode_operations, proc_fdinfo_operations),
+	DIR("fdinfo",    S_IRUGO|S_IXUGO, proc_fdinfo_inode_operations, proc_fdinfo_operations),
 	DIR("ns",	 S_IRUSR|S_IXUGO, proc_ns_dir_inode_operations, proc_ns_dir_operations),
 #ifdef CONFIG_NET
 	DIR("net",        S_IRUGO|S_IXUGO, proc_net_inode_operations, proc_net_operations),
@@ -4346,9 +4364,11 @@ static const struct pid_entry tid_base_stuff[] = {
 #ifdef CONFIG_CPU_FREQ_TIMES
 	ONE("time_in_state", 0444, proc_time_in_state_show),
 #endif
+#ifdef CONFIG_XIAOMI_MIUI
 	REG("top_app", S_IRUGO|S_IWUGO, proc_pid_set_top_app_operations),
+#endif
 #ifdef CONFIG_PERF_HUMANTASK
-        REG("human_task", S_IRUGO|S_IWUGO, proc_tid_set_human_task_operations),
+    REG("human_task", S_IRUGO|S_IWUGO, proc_tid_set_human_task_operations),
 #endif
 };
 

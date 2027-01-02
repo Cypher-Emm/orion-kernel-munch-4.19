@@ -1276,8 +1276,11 @@ static void ufs_qcom_dev_ref_clk_ctrl(struct ufs_qcom_host *host, bool enable)
 
 		writel_relaxed(temp, host->dev_ref_clk_ctrl_mmio);
 
-		/* ensure that ref_clk is enabled/disabled before we return */
-		wmb();
+		/*
+		 * Make sure the write to ref_clk reaches the destination and
+		 * not stored in a Write Buffer (WB).
+		 */
+		readl(host->dev_ref_clk_ctrl_mmio);
 
 		/*
 		 * If we call hibern8 exit after this, we need to make sure that
@@ -1291,9 +1294,9 @@ static void ufs_qcom_dev_ref_clk_ctrl(struct ufs_qcom_host *host, bool enable)
 					usleep_range(50, 60);
 				else
 					udelay(50);
-			}
-			else
+			} else {
 				udelay(1);
+			}
 		}
 
 		host->is_dev_ref_clk_enabled = enable;
@@ -1509,11 +1512,11 @@ void ufs_enter_h8_disable(struct Scsi_Host *shost)
 	hba = shost_priv(shost);
 	host = ufshcd_get_variant(hba);
 
-	printk(KERN_ERR "Long Press :Disable UFS enter in h8 state=%d and hba->caps =%x!", hba->hibern8_on_idle.state, hba->caps);
+	pr_err("Long Press: Disable UFS enter in h8 state=%d and hba->caps =%x!",
+		hba->hibern8_on_idle.state, hba->caps);
 
-	if (hba->hibern8_on_idle.state != HIBERN8_EXITED) {
+	if (hba->hibern8_on_idle.state != HIBERN8_EXITED)
 		return;
-	}
 
 	hba->caps &= ~UFSHCD_CAP_CLK_GATING;
 	hba->caps &= ~UFSHCD_CAP_HIBERN8_WITH_CLK_GATING;
@@ -1521,7 +1524,8 @@ void ufs_enter_h8_disable(struct Scsi_Host *shost)
 	hba->caps &= ~UFSHCD_CAP_POWER_COLLAPSE_DURING_HIBERN8;
 
 	hba->ahit = FIELD_PREP(UFSHCI_AHIBERN8_TIMER_MASK, 0);
-	__raw_writel(__cpu_to_le32(hba->ahit), hba->mmio_base + REG_AUTO_HIBERNATE_IDLE_TIMER);
+	__raw_writel(__cpu_to_le32(hba->ahit),
+		     hba->mmio_base + REG_AUTO_HIBERNATE_IDLE_TIMER);
 	hba->quirks |= UFSHCD_QUIRK_BROKEN_AUTO_HIBERN8;
 	hba->hibern8_on_idle.state = HIBERN8_EXITED;
 }
@@ -2053,9 +2057,12 @@ __setup("androidboot.bootdevice=", get_android_boot_dev);
  */
 static void ufs_qcom_parse_lpm(struct ufs_qcom_host *host)
 {
+#ifdef CONFIG_FACTORY_BUILD
 	struct device_node *node = host->hba->dev->of_node;
-
 	host->disable_lpm = of_property_read_bool(node, "qcom,disable-lpm");
+#else
+	host->disable_lpm = false;
+#endif
 	if (host->disable_lpm)
 		pr_info("%s: will disable all LPM modes\n", __func__);
 }

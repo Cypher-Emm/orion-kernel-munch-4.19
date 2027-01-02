@@ -26,6 +26,8 @@
 #include <linux/log2.h>
 #include "leds.h"
 
+#define	FLASH_LED_REG_PERPH_SUBTYPE(base)		(base + 0x05)
+
 #define	FLASH_LED_REG_LED_STATUS1(base)		(base + 0x08)
 
 #define	FLASH_LED_REG_LED_STATUS2(base)		(base + 0x09)
@@ -133,6 +135,9 @@
 #define	FLASH_LED_REG_CURRENT_DERATE_EN(base)	(base + 0x76)
 #define	FLASH_LED_CURRENT_DERATE_EN_MASK	GENMASK(2, 0)
 
+#define	FLASH_LED_REG_CHICKEN_BITS(base)	(base + 0x87)
+#define	FLASH_LED_EN_ITAR_FLY_BIT	BIT(0)
+
 #define	VPH_DROOP_DEBOUNCE_US_TO_VAL(val_us)	(val_us / 8)
 #define	VPH_DROOP_HYST_MV_TO_VAL(val_mv)	(val_mv / 25)
 #define	VPH_DROOP_THRESH_VAL_TO_UV(val)		((val + 25) * 100000)
@@ -195,6 +200,13 @@
 
 /* notifier call chain for flash-led irqs */
 static ATOMIC_NOTIFIER_HEAD(irq_notifier_list);
+
+enum flash_led_subtype {
+	PMI8998_FLASH_SUBTYPE = 3,
+	PM660L_FLASH_SUBTYPE = 3,
+	PM6150L_FLASH_SUBTYPE,
+	PMI632_FLASH_SUBTYPE,
+};
 
 enum flash_charger_mitigation {
 	FLASH_DISABLE_CHARGER_MITIGATION,
@@ -307,6 +319,7 @@ struct flash_led_platform_data {
 	bool			hdrm_auto_mode_en;
 	bool			thermal_derate_en;
 	bool			otst_ramp_bkup_en;
+	bool			torch_realtime_brightness_control;
 };
 
 /*
@@ -331,6 +344,7 @@ struct qpnp_flash_led {
 	u16				base;
 	bool				trigger_lmh;
 	bool				trigger_chgr;
+	bool				torch_current_update;
 };
 
 static int thermal_derate_slow_table[] = {
@@ -357,12 +371,12 @@ static int max_ires_curr_ma_table[MAX_IRES_LEVELS] = {
 	FLASH_LED_IRES12P5_MAX_CURR_MA, FLASH_LED_IRES10P0_MAX_CURR_MA,
 	FLASH_LED_IRES7P5_MAX_CURR_MA, FLASH_LED_IRES5P0_MAX_CURR_MA
 };
-/* Added by zhaoqingsong@xiaomi.com */
+
 static struct flash_node_data *g_torch_0;
 static struct flash_node_data *g_torch_1;
 static struct flash_switch_data *g_switch_0;
 static struct flash_switch_data *g_switch_1;
-/* End of Added by qudao1@xiaomi.com */
+
 static inline int get_current_reg_code(int target_curr_ma, int ires_ua)
 {
 	if (!ires_ua || !target_curr_ma || (target_curr_ma < (ires_ua / 1000)))
@@ -706,6 +720,27 @@ static int qpnp_flash_led_init_settings(struct qpnp_flash_led *led)
 			led->pdata->iled_thrsh_val);
 	if (rc < 0)
 		return rc;
+
+	rc = qpnp_flash_led_read(led,
+			FLASH_LED_REG_PERPH_SUBTYPE(led->base),
+			&val);
+	if (rc < 0)
+		return rc;
+
+	/*
+	 * Updating torch current on-the-fly is possible
+	 * from PM6150L onwards.
+	 */
+	if (val >= PM6150L_FLASH_SUBTYPE) {
+		rc = qpnp_flash_led_masked_read(led,
+			FLASH_LED_REG_CHICKEN_BITS(led->base),
+			FLASH_LED_EN_ITAR_FLY_BIT,
+			&val);
+		if (rc < 0)
+			return rc;
+
+		led->torch_current_update = !!val;
+	}
 
 	if (led->pdata->led1n2_iclamp_low_ma) {
 		val = get_current_reg_code(led->pdata->led1n2_iclamp_low_ma,
@@ -1309,7 +1344,7 @@ static void qpnp_flash_led_aggregate_max_current(struct flash_node_data *fnode)
 
 static void qpnp_flash_led_node_set(struct flash_node_data *fnode, int value)
 {
-	int i = 0;
+	int i = 0, val, rc = 0, addr_offset;
 	int prgm_current_ma = value;
 	int min_ma = fnode->ires_ua / 1000;
 	struct qpnp_flash_led *led = dev_get_drvdata(&fnode->pdev->dev);
@@ -1354,6 +1389,31 @@ static void qpnp_flash_led_node_set(struct flash_node_data *fnode, int value)
 		led->trigger_chgr = false;
 		if (led->total_current_ma >= 1000)
 			led->trigger_chgr = true;
+	}
+
+	if (led->pdata->torch_realtime_brightness_control) {
+		val = 0;
+		for (i = 0; i < led->num_fnodes; i++)
+			if (led->fnode[i].led_on)
+				val |= led->fnode[i].ires_idx <<
+					(led->fnode[i].id * 2);
+
+		rc = qpnp_flash_led_masked_write(led,
+					FLASH_LED_REG_IRES(led->base),
+						FLASH_LED_CURRENT_MASK, val);
+		if (rc < 0)
+			return;
+		for (i = 0; i < led->num_fnodes; i++) {
+			if (led->fnode[i].led_on) {
+				addr_offset = led->fnode[i].id;
+				rc = qpnp_flash_led_masked_write(led,
+					FLASH_LED_REG_TGR_CURRENT(led->base +
+					addr_offset), FLASH_LED_CURRENT_MASK,
+					led->fnode[i].current_reg_val);
+				if (rc < 0)
+					return;
+			}
+		}
 	}
 }
 
@@ -1585,13 +1645,28 @@ static int qpnp_flash_led_module_enable(struct flash_switch_data *snode)
 static int qpnp_flash_led_switch_set(struct flash_switch_data *snode, bool on)
 {
 	struct qpnp_flash_led *led = dev_get_drvdata(&snode->pdev->dev);
+	struct flash_node_data fnode;
 	int rc, i, addr_offset;
 	u8 val, mask;
+	bool torch_current_update = false;
 
 	if (snode->enabled == on) {
-		pr_debug("Switch node is already %s!\n",
-			on ? "enabled" : "disabled");
-		return 0;
+		if (on && led->torch_current_update) {
+			for (i = 0; i < led->num_fnodes; i++) {
+				fnode = led->fnode[i];
+				if (snode->led_mask & BIT(fnode.id) &&
+						fnode.led_on) {
+					torch_current_update = (fnode.type ==
+						FLASH_LED_TYPE_TORCH);
+				}
+			}
+		}
+
+		if (!torch_current_update) {
+			pr_debug("Switch node is already %s!\n",
+				on ? "enabled" : "disabled");
+			return 0;
+		}
 	}
 
 	if (!on) {
@@ -1619,6 +1694,22 @@ static int qpnp_flash_led_switch_set(struct flash_switch_data *snode, bool on)
 						FLASH_LED_CURRENT_MASK, val);
 	if (rc < 0)
 		return rc;
+
+	if (torch_current_update) {
+		for (i = 0; i < led->num_fnodes; i++) {
+			if (snode->led_mask & BIT(led->fnode[i].id) &&
+					led->fnode[i].led_on) {
+				addr_offset = led->fnode[i].id;
+				rc = qpnp_flash_led_masked_write(led,
+					FLASH_LED_REG_TGR_CURRENT(led->base +
+					addr_offset), FLASH_LED_CURRENT_MASK,
+					led->fnode[i].current_reg_val);
+				if (rc < 0)
+					return rc;
+			}
+		}
+		return 0;
+	}
 
 	val = 0;
 	for (i = 0; i < led->num_fnodes; i++) {
@@ -1834,11 +1925,9 @@ static void qpnp_flash_led_brightness_set(struct led_classdev *led_cdev,
 						strlen("led:torch"))) {
 		fnode = container_of(led_cdev, struct flash_node_data, cdev);
 		led = dev_get_drvdata(&fnode->pdev->dev);
-    /* Added by zhaoqingsong@xiaomi.com */
 	} else if (!strncmp(led_cdev->name, "flashlight", strlen("flashlight"))) {
 		fnode = container_of(led_cdev, struct flash_node_data, cdev);
 		led = dev_get_drvdata(&fnode->pdev->dev);
-    /* End of Added by qudao1@xiaomi.com */
 	}
 
 	if (!led) {
@@ -1852,7 +1941,6 @@ static void qpnp_flash_led_brightness_set(struct led_classdev *led_cdev,
 		if (rc < 0)
 			pr_err("Failed to set flash LED switch rc=%d\n", rc);
 	} else if (fnode) {
-	/* Added by zhaoqingsong@xiaomi.com */
 		if (!strncmp(led_cdev->name, "flashlight", strlen("flashlight"))) {
 			if (g_torch_0 && g_torch_1 && g_switch_0 && g_switch_1) {
 				pr_err("flash light fnode %d value %d", __LINE__, value);
@@ -1864,7 +1952,6 @@ static void qpnp_flash_led_brightness_set(struct led_classdev *led_cdev,
 		} else {
 			qpnp_flash_led_node_set(fnode, value);
 		}
-	/* End of Added by qudao1@xiaomi.com */
 	}
 
 	spin_unlock(&led->lock);
@@ -2876,6 +2963,9 @@ static int qpnp_flash_led_parse_common_dt(struct qpnp_flash_led *led,
 
 	led->pdata->hdrm_auto_mode_en = of_property_read_bool(node,
 							"qcom,hdrm-auto-mode");
+	led->pdata->torch_realtime_brightness_control = of_property_read_bool(
+					node,
+					"qcom,torch-realtime-brightness-control");
 	rc = qpnp_flash_led_isc_delay_dt(led, node);
 	if (rc < 0)
 		return rc;
@@ -3022,10 +3112,9 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 	struct device_node *node, *temp;
 	const char *temp_string;
 	int rc, i = 0, j = 0;
-	/* Added by zhaoqingsong@xiaomi.com */
+
 	struct flash_node_data *fnode;
 	struct flash_switch_data *snode;
-	/* End of Added by qudao1@xiaomi.com */
 	node = pdev->dev.of_node;
 	if (!node) {
 		pr_err("No flash LED nodes defined\n");
@@ -3110,30 +3199,24 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 					i, rc);
 				goto error_led_register;
 			}
-		#if 1
+
 			fnode = &led->fnode[i];
-			if (!strcmp("led:torch_0", fnode->cdev.name)) {
+			if (!strcmp("led:torch_0", fnode->cdev.name))
 				g_torch_0 = fnode;
-			} else if (!strcmp("led:torch_1",  fnode->cdev.name)) {
+			else if (!strcmp("led:torch_1", fnode->cdev.name))
 				g_torch_1 = fnode;
-			}
-		#endif
 			i++;
 		}
 
 		if (!strcmp("switch", temp_string)) {
 			rc = qpnp_flash_led_parse_and_register_switch(led,
 					&led->snode[j], temp);
-	/* Added by zhaoqingsong@xiaomi.com */
-			#if 1
+
 			snode = &led->snode[j];
-			if (!strcmp("led:switch_0", snode->cdev.name)) {
+			if (!strcmp("led:switch_0", snode->cdev.name))
 				g_switch_0 = snode;
-			} else if (!strcmp("led:switch_1", snode->cdev.name)) {
+			else if (!strcmp("led:switch_1", snode->cdev.name))
 				g_switch_1 = snode;
-			}
-			#endif
-	/* End of Added by qudao1@xiaomi.com */
 			if (rc < 0) {
 				pr_err("Unable to parse and register switch node, rc=%d\n",
 					rc);

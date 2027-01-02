@@ -489,7 +489,6 @@ static int msm_gpio_get(struct gpio_chip *chip, unsigned offset)
 	return !!(val & BIT(g->in_bit));
 }
 
-///xiaomi add
 void __iomem *msm_gpio_regadd_get(unsigned offset)
 {
 	const struct msm_pingroup *g;
@@ -500,7 +499,6 @@ void __iomem *msm_gpio_regadd_get(unsigned offset)
 	return (pctrl->regs + g->io_reg);
 }
 EXPORT_SYMBOL(msm_gpio_regadd_get);
-///xiaomi add
 
 static void msm_gpio_set(struct gpio_chip *chip, unsigned offset, int value)
 {
@@ -591,9 +589,9 @@ static void msm_gpio_dbg_show(struct seq_file *s, struct gpio_chip *chip)
 		 * bypass NFC SPI GPIO: 28-31 is NFC SE SPI
 		 * bypass FP SPI GPIO: 40-43 is FP SPI
 		 */
-		if ((i >= 28 && i <= 31) || (i >= 40 && i <= 43)) {
+		if ((i >= 28 && i <= 31) || (i >= 40 && i <= 43))
 			continue;
-		}
+
 		msm_gpio_dbg_show_one(s, NULL, chip, i, gpio);
 	}
 }

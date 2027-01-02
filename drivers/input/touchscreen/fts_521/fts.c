@@ -217,7 +217,7 @@ static ssize_t fts_fwupdate_store(struct device *dev,
 				  const char *buf, size_t count)
 {
 	int ret, mode[2];
-	char path[100];
+	char path[101];
 	struct fts_ts_info *info = dev_get_drvdata(dev);
 
 	/* by default(if not specified by the user) set the force = 0 and keep_cx to 1 */
@@ -3842,7 +3842,9 @@ static void fts_leave_pointer_event_handler(struct fts_ts_info *info,
 		info->fod_coordinate_update = false;
 		info->fod_x = 0;
 		info->fod_y = 0;
+#ifdef CONFIG_TOUCHSCREEN_FOD
 		info->fod_down = false;
+#endif
 	}
 	input_mt_report_slot_state(info->input_dev, tool, 0);
 	if (info->touch_id == 0) {
@@ -3862,6 +3864,8 @@ static void fts_leave_pointer_event_handler(struct fts_ts_info *info,
 		info->fod_id = 0;
 	}
 	input_report_abs(info->input_dev, ABS_MT_TRACKING_ID, -1);
+
+#ifdef CONFIG_TOUCHSCREEN_FOD
 	if (fod_up) {
 		info->fod_down = false;
 		MI_TOUCH_LOGI(1, "%s %s:  FOD Up  release ID[%d], FOD status: %d\n",
@@ -3870,10 +3874,14 @@ static void fts_leave_pointer_event_handler(struct fts_ts_info *info,
 		MI_TOUCH_LOGI(1, "%s %s:  Event 0x%02x - release ID[%d]\n",
 			tag,  __func__, event[0], touchId);
 	}
+#endif
 
 	input_sync(info->input_dev);
+
+#ifdef CONFIG_TOUCHSCREEN_FOD
 exit:
 	return;
+#endif
 }
 
 /* EventId : EVT_ID_MOTION_POINT */
@@ -5176,9 +5184,10 @@ static int fts_mode_handler(struct fts_ts_info *info, int force)
 	switch (info->resume_bit) {
 	case 0:
 		MI_TOUCH_LOGI(1, "%s %s: Screen OFF... \n", tag, __func__);
+
+#ifdef CONFIG_TOUCHSCREEN_FOD
 		gesture_type = fts_need_enter_lp_mode();
 		gesture_cmd[5] = gesture_type;
-#ifndef CONFIG_FACTORY_BUILD
 		if (gesture_type) {
 			if (info->gesture_enabled == 1)
 				gesture_cmd[2] = 0x20;
@@ -5204,7 +5213,7 @@ static int fts_mode_handler(struct fts_ts_info *info, int force)
 				ret = setScanMode(SCAN_MODE_ACTIVE, 0x00);
 				res |= ret;
 			}
-#ifndef CONFIG_FACTORY_BUILD
+#ifdef CONFIG_TOUCHSCREEN_FOD
 		}
 #endif
 		setSystemResetedDown(0);
@@ -5302,19 +5311,15 @@ static int fts_mode_handler(struct fts_ts_info *info, int force)
 		}
 #endif
 #ifdef CONFIG_TOUCHSCREEN_FOD
-#ifndef CONFIG_FACTORY_BUILD
 		if (info->fod_pressed) {
 			MI_TOUCH_LOGN(1, "%s %s: fod pressed, Sense OFF \n", tag, __func__);
 			res |= setScanMode(SCAN_MODE_ACTIVE, 0x00);
 			MI_TOUCH_LOGI(1, "%s %s: fod pressed, Sense ON without cal \n", tag, __func__);
 			res |= setScanMode(SCAN_MODE_ACTIVE, 0x20);
 		} else {
-#endif
 			MI_TOUCH_LOGI(1, "%s %s: Sense ON\n", tag, __func__);
 			res |= setScanMode(SCAN_MODE_ACTIVE, 0x01);
-#ifndef CONFIG_FACTORY_BUILD
 		}
-#endif
 		info->sensor_scan = true;
 		res = fts_write_dma_safe(gesture_cmd, ARRAY_SIZE(gesture_cmd));
 		if (res < OK)
@@ -5710,6 +5715,9 @@ static void fts_update_touchmode_data(void)
 	u8 get_value[7] = {0x0,};
 	int temp_value = 0;
 
+	if (fts_info->sensor_sleep)
+		return;
+
 	ret = wait_event_interruptible_timeout(fts_info->wait_queue, !(fts_info->irq_status ||
 	fts_info->touch_id),  msecs_to_jiffies(500));
 
@@ -5903,7 +5911,8 @@ static int fts_set_cur_value(int mode, int value)
 		MI_TOUCH_LOGE(1, "%s %s: don't support\n", tag, __func__);
 	}
 
-	queue_work(fts_info->touch_feature_wq, &fts_info->cmd_update_work);
+	queue_delayed_work(fts_info->touch_feature_wq, &fts_info->cmd_update_delay_work,
+			   msecs_to_jiffies(1));
 
 	return 0;
 }
@@ -5994,7 +6003,9 @@ static int fts_set_mode_long_value(int mode, int len, int *buf)
 			}
 			mutex_unlock(&scr_info->palm_lock);
 #endif
-			schedule_work(&fts_info->grip_mode_work);
+			/*schedule_work(&fts_info->grip_mode_work);*/
+			queue_delayed_work(fts_info->touch_feature_wq, &fts_info->cmd_update_delay_work,
+			   msecs_to_jiffies(1));
 		}
 	}
 	return 0;
@@ -6136,34 +6147,20 @@ static char fts_touch_vendor_read(void)
 static void fts_resume_work(struct work_struct *work)
 {
 	struct fts_ts_info *info;
-#ifdef CONFIG_FACTORY_BUILD
-	int retval = 0;
-#endif
 	info = container_of(work, struct fts_ts_info, resume_work);
 	MI_TOUCH_LOGI(1, "%s %s: enter\n", tag,  __func__);
-#ifndef CONFIG_FACTORY_BUILD
 	fts_disableInterrupt();
 #ifdef CONFIG_SECURE_TOUCH
 	fts_secure_stop(info, true);
 #endif
-#else
-	retval = fts_enable_reg(info, true);
-	if (retval < 0) {
-		MI_TOUCH_LOGE(1, "%s %s: Failed to enable regulators\n", tag, __func__);
-	}
-#endif
 	info->resume_bit = 1;
-#ifndef CONFIG_FACTORY_BUILD
 #ifdef CONFIG_TOUCHSCREEN_FOD
 	if (!info->fod_pressed) {
 #endif
-#endif
 	fts_system_reset();
 	release_all_touches(info);
-#ifndef CONFIG_FACTORY_BUILD
 #ifdef CONFIG_TOUCHSCREEN_FOD
 	}
-#endif
 #endif
 	fts_mode_handler(info, 0);
 	if (info->probe_ok)
@@ -6178,6 +6175,8 @@ static void fts_resume_work(struct work_struct *work)
 		info->palm_sensor_changed = true;
 	}
 #endif
+	queue_delayed_work(info->touch_feature_wq, &info->cmd_update_delay_work,
+			   msecs_to_jiffies(100));
 }
 
 /**
@@ -6186,9 +6185,6 @@ static void fts_resume_work(struct work_struct *work)
 static void fts_suspend_work(struct work_struct *work)
 {
 	struct fts_ts_info *info;
-#ifdef CONFIG_FACTORY_BUILD
-	int retval = 0;
-#endif
 
 	info = container_of(work, struct fts_ts_info, suspend_work);
 #ifdef CONFIG_SECURE_TOUCH
@@ -6209,16 +6205,8 @@ static void fts_suspend_work(struct work_struct *work)
 	release_all_touches(info);
 
 	info->sensor_sleep = true;
-#ifdef CONFIG_FACTORY_BUILD
-	retval = fts_enable_reg(info, false);
-	if (retval < 0) {
-		logError(1, "%s %s: ERROR Failed to enable regulators\n", tag,
-			__func__);
-	}
-#else
 	if (info->gesture_enabled || fts_need_enter_lp_mode())
 		fts_enableInterrupt();
-#endif
 	lpm_disable_for_dev(false, EVENT_INPUT);
 }
 
@@ -6911,6 +6899,7 @@ static int parse_dt(struct device *dev, struct fts_hw_platform_data *bdata)
 	return OK;
 }
 
+#ifdef CONFIG_TOUCHSCREEN_FOD
 static void fts_switch_mode_work(struct work_struct *work)
 {
 	struct fts_ts_info *info = container_of(work, struct fts_ts_info, switch_mode_work);
@@ -6956,6 +6945,7 @@ static void fts_switch_mode_work(struct work_struct *work)
 	}
 	mutex_unlock(&info->fod_mutex);
 }
+#endif
 
 static int fts_short_open_test(void)
 {
@@ -7504,10 +7494,7 @@ static int fts_probe(struct spi_device *client)
 	int retval;
 	int skip_5_1 = 0;
 	u16 bus_type;
-#ifdef CONFIG_FACTORY_BUILD
-	int res = 0;
-	u8 gesture_cmd[6] = {0xA2, 0x03, 0x00, 0x00, 0x00, 0x03};
-#endif
+
 	MI_TOUCH_LOGI(1, "%s %s: Probe start\n", tag, __func__);
 
 	MI_TOUCH_LOGD(1, "%s %s: driver ver: %s\n", tag, __func__,
@@ -7890,21 +7877,7 @@ static int fts_probe(struct spi_device *client)
 	dev_set_drvdata(info->fts_touch_dev, info);
 #ifdef CONFIG_TOUCHSCREEN_FOD
 	mutex_init(&(info->fod_mutex));
-#ifdef CONFIG_FACTORY_BUILD
-	mutex_lock(&info->fod_mutex);
-	res = fts_write(gesture_cmd, ARRAY_SIZE(gesture_cmd));
-	if (res < OK) {
-		MI_TOUCH_LOGE(1, "%s %s: enter gesture mode faile, error code: %08X\n",
-		tag, __func__, res);
-	} else {
-		MI_TOUCH_LOGI(1, "%s %s: send gesture and longpress cmd success\n", tag, __func__);
-	}
-	fts_enableInterrupt();
-	info->fod_status = 1;
-	mutex_unlock(&info->fod_mutex);
-#else
 	info->fod_status = -1;
-#endif
 	info->fod_icon_status = 1;
 	error =
 	    sysfs_create_file(&info->fts_touch_dev->kobj,
@@ -7936,9 +7909,13 @@ static int fts_probe(struct spi_device *client)
 		MI_TOUCH_LOGE(1, "%s %s: Cannot create touch feature work thread\n", tag, __func__);
 		goto ProbeErrorExit_8;
 	}
-	INIT_WORK(&info->cmd_update_work, fts_cmd_update_work);
+	/*INIT_WORK(&info->cmd_update_work, fts_cmd_update_work);*/
+#ifdef CONFIG_TOUCHSCREEN_FOD
 	INIT_WORK(&info->switch_mode_work, fts_switch_mode_work);
-	INIT_WORK(&info->grip_mode_work, fts_grip_mode_work);
+#endif
+	/*INIT_WORK(&info->grip_mode_work, fts_grip_mode_work);*/
+	INIT_DELAYED_WORK(&info->grip_mode_delay_work, fts_grip_mode_work);
+	INIT_DELAYED_WORK(&info->cmd_update_delay_work, fts_cmd_update_work);
 	mutex_init(&info->cmd_update_mutex);
 	memset(&xiaomi_touch_interfaces, 0x00, sizeof(struct xiaomi_touch_interface));
 	xiaomi_touch_interfaces.getModeValue = fts_get_mode_value;

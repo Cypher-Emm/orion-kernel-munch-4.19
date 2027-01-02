@@ -63,6 +63,9 @@
 #include <linux/mutex.h>
 #include <linux/cgroup.h>
 #include <linux/wait.h>
+#ifdef CONFIG_PACKAGE_RUNTIME_INFO
+#include <linux/pkg_stat.h>
+#endif
 
 DEFINE_STATIC_KEY_FALSE(cpusets_pre_enable_key);
 DEFINE_STATIC_KEY_FALSE(cpusets_enabled_key);
@@ -713,7 +716,8 @@ static int generate_sched_domains(cpumask_var_t **domains,
 					 housekeeping_cpumask(HK_FLAG_DOMAIN))))
 			continue;
 
-		if (is_sched_load_balance(cp))
+		if (is_sched_load_balance(cp) &&
+		    !cpumask_empty(cp->effective_cpus))
 			csa[csn++] = cp;
 
 		/* skip @cp's subtree */
@@ -1527,7 +1531,9 @@ static void cpuset_cancel_attach(struct cgroup_taskset *tset)
 	cs = css_cs(css);
 
 	mutex_lock(&cpuset_mutex);
-	css_cs(css)->attach_in_progress--;
+	cs->attach_in_progress--;
+	if (!cs->attach_in_progress)
+		wake_up(&cpuset_attach_wq);
 	mutex_unlock(&cpuset_mutex);
 }
 
@@ -1551,6 +1557,7 @@ static void cpuset_attach(struct cgroup_taskset *tset)
 	cgroup_taskset_first(tset, &css);
 	cs = css_cs(css);
 
+	lockdep_assert_cpus_held();     /* see cgroup_attach_lock() */
 	mutex_lock(&cpuset_mutex);
 
 	/* prepare for attach */
@@ -2129,7 +2136,14 @@ static void cpuset_fork(struct task_struct *task)
 {
 	if (task_css_is_root(task, cpuset_cgrp_id))
 		return;
+
+#ifdef CONFIG_PACKAGE_RUNTIME_INFO
+	if (current->pkg.migt.flag & MINOR_TASK)
+		set_cpus_allowed_ptr(task, &current->pkg.migt.cpus_allowed);
+	else
+#endif
 	set_cpus_allowed_ptr(task, &current->cpus_allowed);
+
 	task->mems_allowed = current->mems_allowed;
 }
 
@@ -2438,8 +2452,11 @@ static struct notifier_block cpuset_track_online_nodes_nb = {
  */
 void __init cpuset_init_smp(void)
 {
-	cpumask_copy(top_cpuset.cpus_allowed, cpu_active_mask);
-	top_cpuset.mems_allowed = node_states[N_MEMORY];
+	/*
+	 * cpus_allowd/mems_allowed set to v2 values in the initial
+	 * cpuset_bind() call will be reset to v1 values in another
+	 * cpuset_bind() call when v1 cpuset is mounted.
+	 */
 	top_cpuset.old_mems_allowed = top_cpuset.mems_allowed;
 
 	cpumask_copy(top_cpuset.effective_cpus, cpu_active_mask);
@@ -2473,16 +2490,18 @@ void cpuset_cpus_allowed(struct task_struct *tsk, struct cpumask *pmask)
 	spin_unlock_irqrestore(&callback_lock, flags);
 }
 
+#ifdef CONFIG_XIAOMI_MIUI
 /**
-*Allows the child process of the RT or other threads whose affinity has been
-*modified to inherit the affinity of its scheduling group.
-**/
+ * Allows the child process of the RT or other threads whose affinity has been
+ * modified to inherit the affinity of its scheduling group.
+ **/
 void cpuset_cpus_allowed_mi(struct task_struct *tsk)
 {
-    rcu_read_lock();
-    sched_setaffinity(tsk->pid,task_cs(tsk)->cpus_allowed);
-    rcu_read_unlock();
+	rcu_read_lock();
+	sched_setaffinity(tsk->pid, task_cs(tsk)->cpus_allowed);
+	rcu_read_unlock();
 }
+#endif
 
 /**
  * cpuset_cpus_allowed_fallback - final fallback before complete catastrophe.

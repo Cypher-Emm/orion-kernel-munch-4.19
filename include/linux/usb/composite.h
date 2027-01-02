@@ -519,7 +519,8 @@ struct usb_composite_dev {
 	struct usb_composite_driver	*driver;
 	u8				next_string_id;
 	char				*def_manufacturer;
-	bool                    isMSOS;
+	bool				isMSOS;
+
 	/* the gadget driver won't enable the data pullup
 	 * while the deactivation count is nonzero.
 	 */

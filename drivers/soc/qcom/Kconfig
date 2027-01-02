@@ -37,6 +37,7 @@ config BUG_ON_HW_MEM_ONLINE_FAIL
 config QCOM_GENI_SE
 	tristate "QCOM GENI Serial Engine Driver"
 	depends on ARCH_QCOM || COMPILE_TEST
+	select REGMAP_MMIO
 	help
 	  This driver is used to manage Generic Interface (GENI) firmware based
 	  Qualcomm Technologies, Inc. Universal Peripheral (QUP) Wrapper. This
@@ -723,11 +724,13 @@ config QCOM_SMP2P_SLEEPSTATE
 	  notifications from the remote to prevent suspend on the local
 	  processor.
 
-config SMP2P_SLEEPSTATE_TIME_100MS
-	bool "SMP2P Sleepstate TIME 100MS"
+config SMP2P_SLEEPSTATE_WAKEUP_MS
+	int "SMP2P Sleepstate wakeup time"
+	default 200
 	depends on QCOM_SMP2P
 	help
-	  When this option is enabled, wakeup time modify to 100ms.
+	  This option is used to configure the wakeup timeout of smp2p_sleepstate
+	  interrupt handler.
 
 config QCOM_QDSS_BRIDGE
 	bool "Configure bridge driver for QTI/Qualcomm Technologies, Inc. MDM"

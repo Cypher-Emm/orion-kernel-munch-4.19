@@ -78,7 +78,11 @@
 #endif
 
 #define FTS_XIAOMI_TOUCHFEATURE
+
+#if IS_ENABLED(CONFIG_FTS_FOD_AREA_REPORT)
 #define FTS_FOD_AREA_REPORT
+#endif
+
 #define FTS_DEBUG_FS
 
 #define DEBUG

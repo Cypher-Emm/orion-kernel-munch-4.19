@@ -132,6 +132,7 @@ extern struct binder_buffer *binder_alloc_new_buf(struct binder_alloc *alloc,
 						  int pid);
 extern void binder_alloc_init(struct binder_alloc *alloc);
 extern int binder_alloc_shrinker_init(void);
+extern void binder_alloc_shrinker_exit(void);
 extern void binder_alloc_vma_close(struct binder_alloc *alloc);
 extern struct binder_buffer *
 binder_alloc_prepare_to_free(struct binder_alloc *alloc,
@@ -164,7 +165,7 @@ binder_alloc_get_free_async_space(struct binder_alloc *alloc)
 	return free_async_space;
 }
 
-//MIUI ADD:
+#ifdef CONFIG_XIAOMI_MIUI
 /**
  * binder_alloc_get_free_space() - get free space available
  * @alloc:      binder_alloc for this proc
@@ -172,7 +173,7 @@ binder_alloc_get_free_async_space(struct binder_alloc *alloc)
  * Return:      the bytes remaining in the address-space
 */
 size_t binder_alloc_get_free_space(struct binder_alloc *alloc);
-//END
+#endif
 
 unsigned long
 binder_alloc_copy_user_to_buffer(struct binder_alloc *alloc,

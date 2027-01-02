@@ -117,6 +117,7 @@ config PSTORE_CONSOLE
 config PSTORE_PMSG
 	bool "Log user space messages"
 	depends on PSTORE
+	select RT_MUTEXES
 	help
 	  When the option is enabled, pstore will export a character
 	  interface /dev/pmsg0 to log user space messages. On reboot
@@ -156,7 +157,7 @@ config PSTORE_RAM
 
 config PSTORE_LAST_KMSG
 	bool "export /proc/last_kmsg"
-	default n
+	default y if BOARD_XIAOMI
 	depends on PSTORE
 	help
 	  When the option is enabled, pstore will export a proc filesystem

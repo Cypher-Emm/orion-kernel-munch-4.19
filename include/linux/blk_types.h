@@ -351,6 +351,7 @@ enum req_flag_bits {
 	__REQ_SWAP,		/* swapping request. */
 	/* for wbt use*/
 	__REQ_WBT,
+
 	__REQ_NR_BITS,		/* stops here */
 };
 

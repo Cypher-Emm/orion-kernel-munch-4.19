@@ -26,6 +26,10 @@ config CLANG_VERSION
 	int
 	default $(shell,$(srctree)/scripts/clang-version.sh $(CC))
 
+config LLD_VERSION
+	int
+	default $(shell,$(srctree)/scripts/lld-version.sh $(LD))
+
 config CC_HAS_ASM_GOTO
 	def_bool $(success,$(srctree)/scripts/gcc-goto.sh $(CC))
 
@@ -72,8 +76,7 @@ config INIT_ENV_ARG_LIMIT
 
 config COMPILE_TEST
 	bool "Compile also drivers which will not load"
-	depends on !UML
-	default n
+	depends on HAS_IOMEM
 	help
 	  Some drivers can be compiled on a different platform than they are
 	  intended to be run on. Despite they cannot be loaded there (or even
@@ -94,20 +97,6 @@ config LOCALVERSION
 	  any files with a filename matching localversion* in your
 	  object and source tree, in that order.  Your total string can
 	  be a maximum of 64 characters.
-
-config MIHW
-	bool "MI driver"
-	default n
-	help
-	  Mi driver code
-
-config PACKAGE_RUNTIME_INFO
-	bool "stat:package runtime info on cluster"
-	default n
-	depends on MIHW
-	help
-	  This option can show package runtime info in sup/big/little core.
-
 
 config LOCALVERSION_AUTO
 	bool "Automatically append version information to the version string"
@@ -1104,18 +1093,6 @@ config SCHED_CORE_CTL
 
 	  If unsure, say N here.
 
-config PERF_HUMANTASK
-       bool "enable feature humantask"
-       default n
-       help
-         support switch on/off of sched humantask.
-
-config PERF_CRITICAL_RT_TASK
-	bool "enable set rt binder thread" if EXPERT
-	default n
-	help
-	  speedui feature set BlastBufferQueue binder thread FIFO.
-
 menuconfig NAMESPACES
 	bool "Namespaces support" if EXPERT
 	depends on MULTIUSER
@@ -1508,12 +1485,6 @@ config ELF_CORE
 	help
 	  Enable support for generating core dumps. Disabling saves about 4k.
 
-config SF_BINDER
-	default n
-	bool "surfaceflinger binder thread" if EXPERT
-	help
-	  Xiaomi restore surfaceflinger binder prio FIFO
-
 
 config PCSPKR_PLATFORM
 	bool "Enable PC-Speaker support" if EXPERT
@@ -1695,6 +1666,16 @@ config BPF_JIT_ALWAYS_ON
 	help
 	  Enables BPF JIT and removes BPF interpreter to avoid
 	  speculative execution of BPF instructions by the interpreter
+
+config BPF_UNPRIV_DEFAULT_OFF
+	bool "Disable unprivileged BPF by default"
+	depends on BPF_SYSCALL
+	help
+	  Disables unprivileged BPF by default by setting the corresponding
+	  /proc/sys/kernel/unprivileged_bpf_disabled knob to 2. An admin can
+	  still reenable it by setting it to 0 later on, or permanently
+	  disable it by setting it to 1 (from which no other transition to
+	  0 is possible anymore).
 
 config USERFAULTFD
 	bool "Enable userfaultfd() system call"

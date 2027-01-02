@@ -32,10 +32,9 @@
 #include <linux/seq_file.h>
 #include <linux/poll.h>
 
-// XIAOMI: Add by zhoulei8. It will been use bpf called every voip state.--start
 #include <linux/udp.h>
 #include <linux/bpf-cgroup.h>
-// XIAOMI: Add by zhoulei8. It will been use bpf called every voip state.--end
+
 /**
  *	struct udp_skb_cb  -  UDP(-Lite) private variables
  *
@@ -257,7 +256,7 @@ static inline int udp_rqueue_get(struct sock *sk)
 }
 
 /* net/ipv4/udp.c */
-void udp_destruct_sock(struct sock *sk);
+void udp_destruct_common(struct sock *sk);
 void skb_consume_udp(struct sock *sk, struct sk_buff *skb, int len);
 int __udp_enqueue_schedule_skb(struct sock *sk, struct sk_buff *skb);
 void udp_skb_destructor(struct sock *sk, struct sk_buff *skb);
@@ -488,8 +487,7 @@ static inline struct sk_buff *udp_rcv_segment(struct sock *sk,
 	return segs;
 }
 
-// XIAOMI: Add by zhoulei8. It will been use bpf called every voip states.--start
-#ifdef CONFIG_BPF
+#if IS_ENABLED(CONFIG_BPF)
 static inline int udp_call_bpf(struct sock *sk, int op, u32 nargs, u32 *args)
 {
 	struct bpf_sock_ops_kern sock_ops;
@@ -526,6 +524,5 @@ static inline void udp_state_bpf(struct sock *sk)
 {
 	udp_call_bpf(sk, BPF_SOCK_OPS_VOIP_CB, 0, NULL);
 }
-// XIAOMI: Add by zhoulei8. It will been use bpf called every voip states.--end
 
 #endif	/* _UDP_H */
