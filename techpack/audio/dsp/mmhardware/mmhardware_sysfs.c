@@ -23,8 +23,8 @@ static ssize_t mm_register_show(struct kobject *dev, struct kobj_attribute *a,
 	case MM_HW_PA_7:
 	case MM_HW_PA_8:
 		if (!mi->on_register)
-			pr_info("%s: 0x%x is not registered\n", __func__,
-				mi->mm_id);
+			pr_err("%s: 0x%x is not registered\n", __func__,
+			       mi->mm_id);
 
 		return snprintf(buf, sizeof(mi->on_register), "%d\n",
 				mi->on_register);
@@ -110,7 +110,7 @@ int register_kobj_under_mmsysfs(enum hardware_id mm_id, const char *name)
 	struct kobj_attribute *mi_attr = NULL;
 	struct attribute *a = mm_attrs[iter];
 
-	if (name == NULL) {
+	if (!name) {
 		pr_err("%s: device_name is empty\n", __func__);
 		ret = -ENOENT;
 		goto err;

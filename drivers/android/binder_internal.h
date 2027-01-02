@@ -71,9 +71,9 @@ struct binderfs_info {
 	struct binderfs_mount_opts mount_opts;
 	int device_count;
 	struct dentry *proc_log_dir;
-	//MIUI ADD:
+#ifdef CONFIG_XIAOMI_MIUI
 	struct dentry *proc_transaction_log_dir;
-	//END
+#endif
 };
 
 extern const struct file_operations binder_fops;
@@ -137,7 +137,7 @@ struct binder_transaction_log_entry {
 	int return_error_line;
 	uint32_t return_error;
 	uint32_t return_error_param;
-	const char *context_name;
+	char context_name[BINDERFS_MAX_NAME + 1];
 };
 
 struct binder_transaction_log {

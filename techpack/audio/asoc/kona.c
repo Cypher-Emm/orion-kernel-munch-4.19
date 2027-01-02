@@ -40,7 +40,7 @@
 #include "kona-port-config.h"
 #include <soc/qcom/socinfo.h>
 #ifdef CONFIG_SND_SOC_TFA9874
-#ifdef CONFIG_TARGET_PRODUCT_MUNCH
+#if defined(CONFIG_TARGET_PRODUCT_MUNCH)
 #include "codecs/tfa9874/inc/tfa_platform_interface_definition.h"
 #else
 #include "codecs/tfa98xx/inc/tfa_platform_interface_definition.h"
@@ -110,7 +110,7 @@
 #define CS35L41_RECEIVER_NAME "cs35l41.2-0042"
 #endif
 
-#ifdef CONFIG_TARGET_PRODUCT_MUNCH
+#if defined(CONFIG_TARGET_PRODUCT_MUNCH)
 #define TFA98xx_RECEIVER_NAME "tfa98xx.1-0034"
 #define TFA98xx_SPEAKER_NAME "tfa98xx.1-0035"
 static struct snd_soc_dai_link_component tfa98xx_codec_components[]=
@@ -230,7 +230,8 @@ struct snd_soc_dai_link_component aw882xx_codec_components[] = {
 };
 #endif
 
-#ifdef CONFIG_TARGET_PRODUCT_MUNCH
+
+#if defined(CONFIG_TARGET_PRODUCT_MUNCH)
 static struct snd_soc_codec_conf tfa98xx_codec_conf[] = {
 	{
 		.dev_name	= TFA98xx_RECEIVER_NAME,
@@ -276,7 +277,6 @@ enum {
 	TDM_7,
 	TDM_PORT_MAX,
 };
-
 #if defined(CONFIG_TARGET_PRODUCT_PSYCHE) || defined(CONFIG_TARGET_PRODUCT_DAGU)
 #define TDM_MAX_SLOTS 4
 #else
@@ -5364,6 +5364,7 @@ static int msm_fe_qos_prepare(struct snd_pcm_substream *substream)
 	cpumask_set_cpu(1, &mask); /* affine to core 1 */
 	cpumask_set_cpu(2, &mask); /* affine to core 2 */
 	cpumask_copy(&substream->latency_pm_qos_req.cpus_affine, &mask);
+
 	substream->latency_pm_qos_req.type = PM_QOS_REQ_AFFINE_CORES;
 
 	pm_qos_add_request(&substream->latency_pm_qos_req,
@@ -5756,14 +5757,14 @@ static int cs35l41_init(struct snd_soc_pcm_runtime *rtd)
 #endif
 	return 0;
 }
-#endif
 
 #if defined(CONFIG_TARGET_PRODUCT_MUNCH)
 static int tfa98xx_init(struct snd_soc_pcm_runtime *rtd)
 {
 	return 0;
 }
-#endif
+#endif // CONFIG_TARGET_PRODUCT_MUNCH
+#endif // CONFIG_BOARD_XIAOMI
 
 static struct snd_soc_ops msm_fe_qos_ops = {
 	.prepare = msm_fe_qos_prepare,
@@ -8471,9 +8472,7 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 				    get_hw_version_platform() == HARDWARE_PLATFORM_ENUMA ||
 				    get_hw_version_platform() == HARDWARE_PLATFORM_ELISH ||
 				    get_hw_version_platform() == HARDWARE_PLATFORM_PSYCHE ||
-#ifdef HARDWARE_PLATFORM_DAGU
 				    get_hw_version_platform() == HARDWARE_PLATFORM_DAGU ||
-#endif
 				    get_hw_version_platform() == HARDWARE_PLATFORM_CAS) {
 					memcpy(msm_kona_dai_links + total_links,
 						tert_mi2s_rx_cs35l41_dai_links,
@@ -8487,14 +8486,12 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 						sizeof(pri_mi2s_rx_tfa9874_dai_links));
 					total_links += ARRAY_SIZE(pri_mi2s_rx_tfa9874_dai_links);
 					dev_info(dev, "%s: Using pri_mi2s_rx_tfa9874_dai_links\n", __func__);
-#ifdef HARDWARE_PLATFORM_PIPA
 				} else if (get_hw_version_platform() == HARDWARE_PLATFORM_PIPA) {
 					memcpy(msm_kona_dai_links + total_links,
 						tert_mi2s_rx_aw882xx_dai_links,
 						sizeof(tert_mi2s_rx_aw882xx_dai_links));
 					total_links += ARRAY_SIZE(tert_mi2s_rx_aw882xx_dai_links);
 					dev_info(dev, "%s: Using tert_mi2s_rx_aw882xx_dai_links\n", __func__);
-#endif
 				}
 #endif
 #ifdef CONFIG_BOARD_XIAOMI_SM7250

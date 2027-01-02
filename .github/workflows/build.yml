@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: "Branch to build (main creates a Release; test uploads artifact only)"
+        description: "Branch to build (main creates a Release; other branches upload artifact only)"
         required: true
         type: choice
         default: "main"
@@ -46,43 +46,38 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             bc bison build-essential ccache cpio curl flex git \
-            libelf-dev libssl-dev python3 rsync unzip xz-utils zip \
+            libelf-dev libssl-dev python3 python-is-python3 rsync unzip xz-utils zip \
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
-      - name: Restore AOSP Clang cache
+      - name: Restore ZyCromerZ Clang 16 cache
         id: cache-clang
         uses: actions/cache/restore@v4
         with:
-          path: ${{ github.workspace }}/clang
-          key: aosp-clang-13289611
+          path: ${{ github.workspace }}/zyc-clang
+          key: zyc-clang-16.0.6-20260807
 
-      - name: Download AOSP Clang (13289611)
+      - name: Download ZyCromerZ Clang 16.0.6
         if: steps.cache-clang.outputs.cache-hit != 'true'
         run: |
-          mkdir -p "${{ github.workspace }}/clang"
-          curl -fsSL "https://github.com/Impqxr/aosp_clang_ci/releases/download/13289611/clang-13289611-linux-x86.tar.xz" -o /tmp/clang.tar.xz
-          tar -xf /tmp/clang.tar.xz -C "${{ github.workspace }}/clang"
-          # Flatten nested dir if present
-          shopt -s nullglob
-          nested=("${{ github.workspace }}"/clang/clang-*)
-          if [ "${#nested[@]}" -eq 1 ] && [ -d "${nested[0]}" ]; then
-            mv "${nested[0]}"/* "${{ github.workspace }}/clang/"
-            rmdir "${nested[0]}"
-          fi
-          rm -f /tmp/clang.tar.xz
+          mkdir -p "${{ github.workspace }}/zyc-clang"
+          curl -fsSL --retry 5 --retry-delay 5 \
+            "https://github.com/ZyCromerZ/Clang/releases/download/16.0.6-20260807-release/Clang-16.0.6-20260807.tar.gz" \
+            -o /tmp/zyc-clang.tar.gz
+          tar -xf /tmp/zyc-clang.tar.gz -C "${{ github.workspace }}/zyc-clang"
+          rm -f /tmp/zyc-clang.tar.gz
 
-      - name: Save AOSP Clang cache
+      - name: Save ZyCromerZ Clang 16 cache
         if: steps.cache-clang.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: ${{ github.workspace }}/clang
-          key: aosp-clang-13289611
+          path: ${{ github.workspace }}/zyc-clang
+          key: zyc-clang-16.0.6-20260807
 
       - name: Build Orion Kernel 4.19 zip
         id: build
         env:
-          PATH: "${{ github.workspace }}/clang/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-          USE_CCACHE: "1"
+          PATH: "${{ github.workspace }}/zyc-clang/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+          BUILD_DTBS: "1"
         run: |
           set -euo pipefail
           BRANCH="${{ inputs.branch }}"
@@ -137,7 +132,7 @@ jobs:
           {
             echo "## Orion Kernel 4.19 \`${TAG}\`"
             echo ""
-            echo "Standalone **HyperOS 1 / Android 14** Linux \`${KVER}\` kernel for POCO F4 (\`munch\`), built from \`main\` (\`${SHORT_SHA}\`)."
+            echo "Stock-behaviour **HyperOS 1 / Android 14** Linux \`${KVER}\` kernel for POCO F4 (\`munch\`), built from \`main\` (\`${SHORT_SHA}\`)."
             echo ""
             if [ -n "$EXTRA_NOTES" ]; then
               echo "### Notes"
@@ -145,11 +140,13 @@ jobs:
               echo ""
             fi
             echo "### Highlights"
-            echo "- Based on official Xiaomi \`MiCode/Xiaomi_Kernel_OpenSource\` (\`munch-s-oss\`)"
+            echo "- Based on \`liyafe1997/kernel_xiaomi_sm8250_mod\` (\`android14-stable-mod\`, Linux \`${KVER}\`, native SM8250/munch techpack, DT, and LineageOS \`lineage-21\` WLAN)"
             echo "- **BakaSU** (\`v4.2.0\` / \`32800\`, multi-manager: BakaSU, noroiSU, BjiiSu, KOWSU, KernelSU)"
             echo "- **SuSFS v2.4.0** inline hooks"
-            echo "- **Bypass charging** (\`/sys/class/power_supply/battery/bypass_charging\`)"
-            echo "- Replaces \`boot\` \`Image\` only (preserves stock ramdisk, \`dtb\`, and \`dtbo\`)"
+            echo "- **NoMount v2.4.1** built-in VFS path redirection (\`CONFIG_NOMOUNT=y\`)"
+            echo "- Stock kernel behaviour (no OC/UV, no bypass charging, no extra tweaks)"
+            echo "- Built with **ZyCromerZ Clang 16.0.6** + GNU binutils (no \`LLVM_IAS=1\`)"
+            echo "- Replaces \`boot\` \`Image\` only (preserves stock ramdisk, \`vendor_boot\`, \`dtb\`, and \`dtbo\`)"
             echo ""
             echo "### Changelog"
             echo "$COMPARE_LINE"

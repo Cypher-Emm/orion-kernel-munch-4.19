@@ -1844,9 +1844,6 @@ static int fts_ts_suspend(struct device *dev)
 	fts_esdcheck_suspend();
 #endif
 
-#ifdef CONFIG_FACTORY_BUILD
-	ts_data->poweroff_on_sleep = true;
-#endif
 	if (ts_data->gesture_mode && !ts_data->poweroff_on_sleep) {
 		fts_gesture_suspend(ts_data);
 	} else {
@@ -2124,7 +2121,7 @@ static void fts_restore_mode_value(int mode, int value_type)
 		xiaomi_touch_interfaces.touch_mode[mode][value_type];
 }
 
-static void fts_restore_normal_mode()
+static void fts_restore_normal_mode(void)
 {
 	int i;
 	for (i = 0; i < Touch_Report_Rate; i++) {
@@ -2354,7 +2351,8 @@ static void fts_palm_mode_recovery(struct fts_ts_data *ts_data)
 		FTS_ERROR("set palm sensor cmd failed: %d\n", ts_data->palm_sensor_switch);
 }
 
-static int fts_get_touch_super_resolution_factor(void) {
+static int fts_get_touch_super_resolution_factor(void)
+{
 	FTS_INFO("current super resolution factor is: %d", SUPER_RESOLUTION_FACOTR);
 	return SUPER_RESOLUTION_FACOTR;
 }

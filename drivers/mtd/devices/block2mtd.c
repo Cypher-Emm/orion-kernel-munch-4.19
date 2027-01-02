@@ -61,7 +61,7 @@
 #define ERR_BUSY        -2
 #define ERR_PARAM       -3
 
-struct Scsi_Host *g_shost=NULL;
+struct Scsi_Host *g_shost;
 struct request *rq;
 
 /* Info for the block device */
@@ -100,7 +100,7 @@ static int _block2mtd_erase(struct block2mtd_dev *dev, loff_t to, size_t len)
 			return PTR_ERR(page);
 
 		max = page_address(page) + PAGE_SIZE;
-		for (p = page_address(page); p < max; p++)
+		for (p=page_address(page); p<max; p++)
 			if (*p != -1UL) {
 				lock_page(page);
 				memset(page_address(page), 0xff, PAGE_SIZE);
@@ -217,7 +217,8 @@ void diskio_done(struct scsi_cmnd *scmd)
 
 	for (i = 0; i < scmd->sdb.table.nents; i++)
 		put_page(mtd_pages[i]);
-	scsi_normalize_sense(scmd->sense_buffer, sizeof(struct scsi_sense_hdr), &sshr);
+	scsi_normalize_sense(scmd->sense_buffer, sizeof(struct scsi_sense_hdr),
+			     &sshr);
 	scsi_put_command(scmd);
 	pr_info("block2mtd panic write: diskio done\n");
 }
@@ -251,12 +252,12 @@ int do_sync(int cmd, struct block_device *bdev, u32 len)
 	sdev = get_scsi_device(bdev);
 
 	cdb[0] = 0x35;
-	for (i = 0; i < 10 ; i++)
+	for (i = 0; i < 10; i++)
 		cdb[i] = 0;
 	cdb_len = 10;
 	if (unlikely(!rq)) {
-		pr_err("do_sync rq is NULL ! \n");
-		return ERR_BUSY;  // ERR_BUSY=-2
+		pr_err("do_sync rq is NULL !\n");
+		return ERR_BUSY; // ERR_BUSY=-2
 	}
 	scmd = (struct scsi_cmnd *)(rq + 1);
 	scsi_init_command(sdev, scmd);
@@ -267,16 +268,17 @@ int do_sync(int cmd, struct block_device *bdev, u32 len)
 
 	if (sdev->sdev_state != SDEV_RUNNING) {
 		pr_err("do_sync this scsi device 0x%p not running !", sdev);
-		return ERR_BUSY;   //ERR_BUSY=-2
+		return ERR_BUSY;
 	}
 
 	ret = scmd->device->host->hostt->queuecommand(scmd->device->host, scmd);
 	mdelay(10);
 
-	return  ret;
+	return ret;
 }
 
-int do_io(int cmd, struct block_device *bdev,  const u_char *buf, u32 len, u64 offset, u64 seq_num)
+int do_io(int cmd, struct block_device *bdev, const u_char *buf, u32 len,
+	  u64 offset, u64 seq_num)
 {
 	int ret = 0;
 	int nr = 0;
@@ -286,65 +288,78 @@ int do_io(int cmd, struct block_device *bdev,  const u_char *buf, u32 len, u64 o
 	struct scsi_device *sdev;
 	int sector_size = 0;
 
-	u32 offset_h = (u32)((offset&0xffffffff00000000)>>32);
-	u32 offset_l = (u32)((offset&0x00000000ffffffff));
-	int nr_pages = ((u64)buf+len+PAGE_SIZE-1)/PAGE_SIZE-(u64)buf/PAGE_SIZE;
+	u32 offset_h = (u32)((offset & 0xffffffff00000000) >> 32);
+	u32 offset_l = (u32)((offset & 0x00000000ffffffff));
+	int nr_pages = ((u64)buf + len + PAGE_SIZE - 1) / PAGE_SIZE -
+		       (u64)buf / PAGE_SIZE;
 
 	sdev = get_scsi_device(bdev);
 	sector_size = sdev->sector_size;
 
 	if (offset < 0xffffffff || len < 0xffff) {
 		if (cmd == DISK_READ) {
-			cdb[0] = 0x28;    //operation code 28  read(10)
+			cdb[0] = 0x28; //operation code 28  read(10)
 		} else if (cmd == DISK_WRITE) {
-			cdb[0] = 0x2A;    //operation code 2A  write(10)
+			cdb[0] = 0x2A; //operation code 2A  write(10)
 		} else {
 			pr_err("unknown cmd error\n");
 			return ERR_PARAM;
 		}
-		cdb[1] = 0x0;        //FUA
-		cdb[2] = (u8)((offset&0xff000000)>>24);      //LBA   logical block bufess cdb[2-5] offset
-		cdb[3] = (u8)((offset&0x00ff0000)>>16);
-		cdb[4] = (u8)((offset&0x0000ff00)>>8);
-		cdb[5] = (u8)(offset&0x000000ff);
-		cdb[6] = 0;   //group number
-		cdb[7] = (u8)((((len+sector_size-1)/sector_size)&0x0000ff00)>>8);         //transfer number of sector   cdb[7-8]
-		cdb[8] = (u8)(((len+sector_size-1)/sector_size)&0x000000ff);
-		cdb[9] = 0;                     //control
+		cdb[1] = 0x0; //FUA
+		cdb[2] = (u8)((offset & 0xff000000) >>
+			      24); //LBA   logical block bufess cdb[2-5] offset
+		cdb[3] = (u8)((offset & 0x00ff0000) >> 16);
+		cdb[4] = (u8)((offset & 0x0000ff00) >> 8);
+		cdb[5] = (u8)(offset & 0x000000ff);
+		cdb[6] = 0; //group number
+		cdb[7] = (u8)((((len + sector_size - 1) / sector_size) &
+			       0x0000ff00) >>
+			      8); //transfer number of sector   cdb[7-8]
+		cdb[8] = (u8)(((len + sector_size - 1) / sector_size) &
+			      0x000000ff);
+		cdb[9] = 0; //control
 		cdb_len = 10;
-	} else {   //offset >0xffffffff
+	} else { //offset >0xffffffff
 		if (cmd == DISK_READ) {
-			cdb[0] = 0x88;  //operation code 28  read(16)
+			cdb[0] = 0x88; //operation code 28  read(16)
 		} else if (cmd == DISK_WRITE) {
 			cdb[0] = 0x8A; //operation code 8A  write(16)
 		} else {
 			pr_err("unknown cmd error\n");
 			return ERR_PARAM;
 		}
-		cdb[1] = 0x0;   //FUA
-		cdb[2] = (u8)((offset_h&0xff000000)>>24);      //LBA   logical block bufess cdb[2-9] offset
-		cdb[3] = (u8)((offset_h&0x00ff0000)>>16);
-		cdb[4] = (u8)((offset_h&0x0000ff00)>>8);
-		cdb[5] = (u8)(offset_h&0x000000ff);
-		cdb[6] = (u8)((offset_l&0xff000000)>>24);
-		cdb[7] = (u8)((offset_l&0x00ff0000)>>16);
-		cdb[8] = (u8)((offset_l&0x0000ff00)>>8);
-		cdb[9] = (u8)(offset_l&0x000000ff);
-		cdb[10] = (u8)((((len+sector_size-1)/sector_size)&0xff000000)>>24);  //transfer number of sector   cdb[10-13]
-		cdb[11] = (u8)((((len+sector_size-1)/sector_size)&0x00ff0000)>>16);
-		cdb[12] = (u8)((((len+sector_size-1)/sector_size)&0x0000ff00)>>8);
-		cdb[13] = (u8)(((len+sector_size-1)/sector_size)&0x000000ff);
-		cdb[14] = 0;            //group number
-		cdb[15] = 0;            //control
+		cdb[1] = 0x0; //FUA
+		cdb[2] = (u8)((offset_h & 0xff000000) >>
+			      24); //LBA   logical block bufess cdb[2-9] offset
+		cdb[3] = (u8)((offset_h & 0x00ff0000) >> 16);
+		cdb[4] = (u8)((offset_h & 0x0000ff00) >> 8);
+		cdb[5] = (u8)(offset_h & 0x000000ff);
+		cdb[6] = (u8)((offset_l & 0xff000000) >> 24);
+		cdb[7] = (u8)((offset_l & 0x00ff0000) >> 16);
+		cdb[8] = (u8)((offset_l & 0x0000ff00) >> 8);
+		cdb[9] = (u8)(offset_l & 0x000000ff);
+		cdb[10] = (u8)((((len + sector_size - 1) / sector_size) &
+				0xff000000) >>
+			       24); //transfer number of sector   cdb[10-13]
+		cdb[11] = (u8)((((len + sector_size - 1) / sector_size) &
+				0x00ff0000) >>
+			       16);
+		cdb[12] = (u8)((((len + sector_size - 1) / sector_size) &
+				0x0000ff00) >>
+			       8);
+		cdb[13] = (u8)(((len + sector_size - 1) / sector_size) &
+			       0x000000ff);
+		cdb[14] = 0; //group number
+		cdb[15] = 0; //control
 		cdb_len = 16;
 	}
 
 	for (nr = 0; nr < nr_pages; nr++) {
-		mtd_pages[nr] = virt_to_page(buf + nr*PAGE_SIZE);
+		mtd_pages[nr] = virt_to_page(buf + nr * PAGE_SIZE);
 	}
 	if (unlikely(!rq)) {
-		pr_err("do io rq is NULL ! \n");
-		return ERR_BUSY;  // ERR_BUSY=-2
+		pr_err("do io rq is NULL !\n");
+		return ERR_BUSY;
 	}
 	scmd = (struct scsi_cmnd *)(rq + 1);
 	scsi_init_command(sdev, scmd);
@@ -357,47 +372,53 @@ int do_io(int cmd, struct block_device *bdev,  const u_char *buf, u32 len, u64 o
 	scmd->sdb.table.orig_nents = nr_pages;
 
 	scmd->sdb.table.sgl = sgl;
-	for (nr = 0; nr < nr_pages-1; nr++) {
+	for (nr = 0; nr < nr_pages - 1; nr++) {
 		scmd->sdb.table.sgl[nr].length = PAGE_SIZE;
-		scmd->sdb.table.sgl[nr].page_link = (unsigned long)mtd_pages[nr];    //page buf
-		scmd->sdb.table.sgl[nr].offset = 0;            //buf offset
-		scmd->sdb.table.sgl[nr].dma_address = page_to_phys(mtd_pages[nr]);
+		scmd->sdb.table.sgl[nr].page_link =
+			(unsigned long)mtd_pages[nr]; //page buf
+		scmd->sdb.table.sgl[nr].offset = 0; //buf offset
+		scmd->sdb.table.sgl[nr].dma_address =
+			page_to_phys(mtd_pages[nr]);
 		scmd->sdb.table.sgl[nr].dma_length = PAGE_SIZE;
 	}
-	scmd->sdb.table.sgl[nr].length = ((len%PAGE_SIZE)?(len%PAGE_SIZE):PAGE_SIZE);
+	scmd->sdb.table.sgl[nr].length =
+		((len % PAGE_SIZE) ? (len % PAGE_SIZE) : PAGE_SIZE);
 	scmd->sdb.table.sgl[nr].page_link = (unsigned long)mtd_pages[nr];
 	scmd->sdb.table.sgl[nr].offset = 0;
-	scmd->sdb.table.sgl[nr].dma_address = (dma_addr_t)page_to_phys(mtd_pages[nr]);
-	scmd->sdb.table.sgl[nr].dma_length = ((len%PAGE_SIZE)?(len%PAGE_SIZE):PAGE_SIZE);
+	scmd->sdb.table.sgl[nr].dma_address =
+		(dma_addr_t)page_to_phys(mtd_pages[nr]);
+	scmd->sdb.table.sgl[nr].dma_length =
+		((len % PAGE_SIZE) ? (len % PAGE_SIZE) : PAGE_SIZE);
 	sg_mark_end(&(scmd->sdb.table.sgl[nr]));
 	if (cmd == DISK_READ) {
-		scmd->sc_data_direction = DMA_FROM_DEVICE ; //DMA_TO_DEVICE
+		scmd->sc_data_direction = DMA_FROM_DEVICE; //DMA_TO_DEVICE
 	} else if (cmd == DISK_WRITE) {
-		scmd->sc_data_direction = DMA_TO_DEVICE ;
+		scmd->sc_data_direction = DMA_TO_DEVICE;
 	} else {
 		pr_err("unknown cmd error\n");
 		return ERR_PARAM;
 	}
-	scmd->transfersize = sector_size;   //sector
+	scmd->transfersize = sector_size; //sector
 	scmd->scsi_done = diskio_done;
 
 	if (sdev->sdev_state != SDEV_RUNNING) {
 		pr_err("this scsi device 0x%p not running !", sdev);
-		return ERR_BUSY;   //ERR_BUSY=-2
+		return ERR_BUSY;
 	}
 
 	ret = scmd->device->host->hostt->queuecommand(scmd->device->host, scmd);
-	pr_info("queuecommand return %x \n", ret);
+	pr_info("queuecommand return %x\n", ret);
 
-	return  ret;
+	return ret;
 }
 
 /* write data to the underlying device */
 static int _block2mtd_panic_write(struct block2mtd_dev *dev, const u_char *buf,
-		loff_t to, size_t len, size_t *retlen)
+				  loff_t to, size_t len, size_t *retlen)
 {
-	int index = to >> PAGE_SHIFT;	// block index, ufs block size = page size.
-	int offset = (to & ~PAGE_MASK) ? 1 : 0;	// block offset
+	int index =
+		to >> PAGE_SHIFT; // block index, ufs block size = page size.
+	int offset = (to & ~PAGE_MASK) ? 1 : 0; // block offset
 	int ret = 0;
 	sector_t lba = 0;
 	struct block_device *bdev = dev->blkdev;
@@ -406,9 +427,12 @@ static int _block2mtd_panic_write(struct block2mtd_dev *dev, const u_char *buf,
 	sdev = get_scsi_device(bdev);
 	lba = sectors_to_logical(sdev, dev->blkdev->bd_part->start_sect);
 
-	pr_info("block2mtd_panic_write start sect:%d,lba is: 0x%x\n", dev->blkdev->bd_part->start_sect, lba);
+	pr_info("block2mtd_panic_write start sect:%d,lba is: 0x%x\n",
+		dev->blkdev->bd_part->start_sect, lba);
 
-	offset += (lba + index); //(bd_part->start_sect+ index);if oops address in lun0 is 32M, lba = 32*1024/4
+	offset +=
+		(lba +
+		 index); //(bd_part->start_sect+ index);if oops address in lun0 is 32M, lba = 32*1024/4
 	ret = do_io(DISK_WRITE, dev->blkdev, buf, len, offset, 1);
 	if (ret != 0)
 		pr_err("block2mtd_panic_write error ret: 0x%x\n", ret);
@@ -452,6 +476,7 @@ static int block2mtd_panic_write(struct mtd_info *mtd, loff_t to, size_t len,
 static void block2mtd_sync(struct mtd_info *mtd)
 {
 	struct block2mtd_dev *dev = mtd->priv;
+
 	sync_blockdev(dev->blkdev);
 	return;
 }
@@ -641,7 +666,7 @@ static inline void kill_final_newline(char *str)
 
 
 #ifndef MODULE
-static int block2mtd_init_called = 0;
+static int block2mtd_init_called;
 /* 80 for device, 12 for erase size */
 static char block2mtd_paramline[80 + 12];
 #endif
@@ -662,7 +687,7 @@ static int block2mtd_setup2(const char *val)
 		return 0;
 	}
 
-	strcpy(str, val);
+	strscpy(str, val, sizeof(str));
 	kill_final_newline(str);
 
 	for (i = 0; i < 2; i++)

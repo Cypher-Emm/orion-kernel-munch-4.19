@@ -7,7 +7,6 @@
  * Copyright (c) 2004 Jon Smirl <jonsmirl@gmail.com>
  * Copyright (c) 2003-2004 Greg Kroah-Hartman <greg@kroah.com>
  * Copyright (c) 2003-2004 IBM Corp.
- * Copyright (C) 2022 Xiaomi, Inc.
  *
  * This file is released under the GPLv2
  *
@@ -27,7 +26,6 @@
 
 #define to_drm_minor(d) dev_get_drvdata(d)
 #define to_drm_connector(d) dev_get_drvdata(d)
-
 
 /**
  * DOC: overview
@@ -296,6 +294,7 @@ static ssize_t mipi_reg_show(struct device *device,
 			   char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(device);
+
 	return dsi_display_read_mipi_reg(connector, buf);
 }
 
@@ -304,6 +303,7 @@ static ssize_t oled_pmic_id_show(struct device *device,
 			   char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(device);
+
 	return dsi_display_read_oled_pmic_id(connector, buf);
 }
 
@@ -312,6 +312,7 @@ static ssize_t panel_info_show(struct device *device,
 			   char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(device);
+
 	return dsi_display_read_panel_info(connector, buf);
 }
 
@@ -319,6 +320,7 @@ static ssize_t wp_info_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(dev);
+
 	return dsi_display_read_wp_info(connector, buf);
 }
 
@@ -326,6 +328,7 @@ static ssize_t dynamic_fps_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(dev);
+
 	return dsi_display_read_dynamic_fps(connector, buf);
 }
 
@@ -337,7 +340,7 @@ static ssize_t doze_brightness_store(struct device *device,
 	int doze_brightness;
 	int ret;
 
-	ret = kstrtoint(buf, 0, &doze_brightness);;
+	ret = kstrtoint(buf, 0, &doze_brightness);
 	if (ret)
 		return ret;
 
@@ -350,6 +353,7 @@ static ssize_t doze_brightness_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(dev);
+
 	return dsi_display_get_doze_brightness(connector, buf);
 }
 
@@ -360,9 +364,8 @@ static ssize_t gamma_test_show(struct device *dev,
 	int ret = 0;
 
 	ret = dsi_display_read_gamma_param(connector);
-	if (ret) {
+	if (ret)
 		pr_err("Failed to update panel id and gamma para!\n");
-	}
 
 	ret = dsi_display_print_gamma_param(connector, buf);
 	return ret;
@@ -377,6 +380,7 @@ static ssize_t fod_ui_ready_show(struct device *device,
 			   char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(device);
+
 	return dsi_display_fod_get(connector, buf);
 }
 
@@ -385,6 +389,7 @@ static ssize_t complete_commit_time_show(struct device *dev,
 				char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(dev);
+
 	return complete_commit_time_get(connector, buf);
 }
 
@@ -429,10 +434,6 @@ static ssize_t disp_pcc_store(struct device *device,
 		&color_transform_pcc_cfg.b.b);
 
 	ret = 0;
-	pr_info("set pcc r_c=%d r_r=%d r_g=%d r_b=%d g_c=%d g_r=%d g_g=%d g_b=%d b_c=%d b_r=%d b_g=%d b_b=%d",
-		color_transform_pcc_cfg.r.c, color_transform_pcc_cfg.r.r, color_transform_pcc_cfg.r.g, color_transform_pcc_cfg.r.b,
-		color_transform_pcc_cfg.g.c, color_transform_pcc_cfg.g.r, color_transform_pcc_cfg.g.g, color_transform_pcc_cfg.g.b,
-		color_transform_pcc_cfg.b.c, color_transform_pcc_cfg.b.r, color_transform_pcc_cfg.b.g, color_transform_pcc_cfg.b.b);
 
 	return ret ? ret : count;
 }
@@ -443,7 +444,7 @@ static ssize_t disp_pcc_show(struct device *dev,
 	int ret = -1;
 
 	if (buf == NULL) {
-		pr_err("disp_pcc_show is NULL!\n");
+		pr_err("%s is NULL!\n", __func__);
 		return -EINVAL;
 	}
 
@@ -502,7 +503,8 @@ static ssize_t thermal_hbm_disabled_store(struct device *device,
 	}
 
 	DRM_INFO("set thermal_hbm_disabled %d\n", thermal_hbm_disabled);
-	ret = dsi_display_set_thermal_hbm_disabled(connector, thermal_hbm_disabled);
+	ret = dsi_display_set_thermal_hbm_disabled(connector,
+						   thermal_hbm_disabled);
 
 exit_free:
 	kfree(input_dup);
@@ -527,6 +529,7 @@ static ssize_t hw_vsync_info_show(struct device *device,
 			   char *buf)
 {
 	struct drm_connector *connector = to_drm_connector(device);
+
 	return dsi_display_get_hw_vsync_info(connector, buf);
 }
 

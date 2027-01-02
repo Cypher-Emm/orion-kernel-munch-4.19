@@ -22,6 +22,7 @@
 #include <linux/jump_label.h>
 #include <linux/version.h> // We need check kernel version.
 #include <linux/security.h>
+#include <linux/seccomp.h>
 #include <linux/bitmap.h>
 #include <linux/limits.h>
 #include <linux/rcupdate.h>
@@ -170,8 +171,8 @@ int susfs_add_sus_avd_allowed_by_type(u32 s_type, u32 t_type, u32 c_type, u32 or
 	key = susfs_av_rule_hash(s_type, t_type, c_type);
 	hash_for_each_possible_safe(SUS_AVD_ALLOWED_HLIST, tmp_entry, tmp_hlist_node, node, key) {
 		if (tmp_entry->s_type == s_type &&
-		    tmp_entry->t_type == t_type &&
-		    tmp_entry->c_type == c_type)
+			tmp_entry->t_type == t_type &&
+			tmp_entry->c_type == c_type)
 		{
 			// Do not apply any new orig_avd_allowed for matched entry.
 			goto unlock;
@@ -456,9 +457,15 @@ __attribute__((hot)) bool susfs_is_inode_sus_path(struct inode *inode)
 	struct fuse_inode *fi = NULL;
 	bool hide_sdcardfs = false;
 
-	if (uid < 10000) {
+	// Make sure we target for user apps only.
+	if (uid < 10000)
 		return false;
-	}
+
+#ifdef CONFIG_SECCOMP
+	// Make sure root allowed apps can always see the sus paths.
+	if (!seccomp_mode(&current->seccomp))
+		return false;
+#endif
 
 	if (!inode->i_mapping) {
 		SUSFS_LOGE("inode->i_mapping is NULL\n");
@@ -2738,7 +2745,7 @@ static void susfs_run_extra_works(struct work_struct *work) {
 }
 
 /* susfs_init */
-void susfs_init(void) {\
+void susfs_init(void) {
 	SUSFS_LOGI("Initializing susfs_extra_works\n");
 	INIT_WORK(&susfs_extra_works, susfs_run_extra_works);
 	SUSFS_LOGI("susfs is initialized! version: " SUSFS_VERSION " \n");

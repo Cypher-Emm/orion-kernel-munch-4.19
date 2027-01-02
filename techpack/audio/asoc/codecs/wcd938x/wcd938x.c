@@ -20,7 +20,9 @@
 #include <asoc/msm-cdc-pinctrl.h>
 #include <asoc/msm-cdc-supply.h>
 #include <dt-bindings/sound/audio-codec-port-types.h>
+#ifdef CONFIG_MMHARDWARE_DETECTION
 #include <linux/mmhardware_sysfs.h>
+#endif
 
 #include "internal.h"
 #include "wcd938x-registers.h"

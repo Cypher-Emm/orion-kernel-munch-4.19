@@ -17,12 +17,10 @@
 #include <linux/slab.h>
 #include <linux/suspend.h>
 #include <linux/mhi.h>
-
 #include <linux/fs.h>
 #include <linux/init.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
-
 #include "mhi_qcom.h"
 
 struct arch_info {
@@ -308,9 +306,8 @@ static void mhi_arch_esoc_ops_mdm_error(void *priv)
 }
 
 #define SERIAL_NUM_LEN 64
-static char sdx55m_cpuid[SERIAL_NUM_LEN]={"\0"};
-static char sdx55m_fuse[64]={"\0"};
-
+static char sdx55m_cpuid[SERIAL_NUM_LEN] = {"\0"};
+static char sdx55m_fuse[64] = {"\0"};
 
 static int secureboot_proc_show(struct seq_file *m, void *v)
 {
@@ -337,7 +334,6 @@ static int __init proc_sdx55m_cpuid_init(void)
 }
 fs_initcall(proc_sdx55m_cpuid_init);
 
-
 static int fuse_proc_show(struct seq_file *m, void *v)
 {
 	seq_printf(m, "%s\n", sdx55m_fuse);
@@ -363,9 +359,6 @@ static int __init proc_sdx55m_fuse_init(void)
 }
 fs_initcall(proc_sdx55m_fuse_init);
 
-
-
-
 static void mhi_bl_dl_cb(struct mhi_device *mhi_device,
 			 struct mhi_result *mhi_result)
 {
@@ -382,17 +375,17 @@ static void mhi_bl_dl_cb(struct mhi_device *mhi_device,
 	/* force a null at last character */
 	buf[mhi_result->bytes_xferd - 1] = 0;
 
-	pSerial_number = strstr(buf,const_serial_number);
-	if( pSerial_number != NULL )
-	{
-		strncpy(sdx55m_cpuid, pSerial_number + strlen(const_serial_number), strlen("0x3de665bd"));
-	}
+	pSerial_number = strnstr(buf, const_serial_number, sizeof(buf));
+	if (pSerial_number != NULL)
+		strscpy(sdx55m_cpuid,
+			pSerial_number + strlen(const_serial_number),
+			strlen("0x3de665bd"));
 
-	pSerial_number = strstr(buf,const_sdx55m_fuse);
-	if( pSerial_number != NULL )
-	{
-		strncpy(sdx55m_fuse, pSerial_number + strlen(const_sdx55m_fuse), strlen("Off"));
-	}
+	pSerial_number = strnstr(buf, const_sdx55m_fuse, sizeof(buf));
+	if (pSerial_number != NULL)
+		strscpy(sdx55m_fuse,
+			pSerial_number + strlen(const_sdx55m_fuse),
+			strlen("Off"));
 
 	if (mhi_result->bytes_xferd >= MAX_MSG_SIZE) {
 		do {
@@ -420,6 +413,23 @@ static void mhi_bl_remove(struct mhi_device *mhi_device)
 	arch_info->boot_dev = NULL;
 	ipc_log_string(arch_info->boot_ipc_log,
 		       HLOG "Received Remove notif.\n");
+}
+
+void mhi_arch_mission_mode_enter(struct mhi_controller *mhi_cntrl)
+{
+	struct mhi_dev *mhi_dev = mhi_controller_get_devdata(mhi_cntrl);
+	struct arch_info *arch_info = mhi_dev->arch_info;
+	struct mhi_device *boot_dev = arch_info->boot_dev;
+
+	ipc_log_string(arch_info->boot_ipc_log,
+		       HLOG "Device entered mission mode\n");
+
+	/* disable boot logger channel */
+	if (boot_dev)
+		mhi_unprepare_from_transfer(boot_dev);
+
+	if (!mhi_dev->drv_supported || arch_info->drv_connected)
+		pm_runtime_allow(&mhi_dev->pci_dev->dev);
 }
 
 static  int mhi_arch_pcie_scale_bw(struct mhi_controller *mhi_cntrl,

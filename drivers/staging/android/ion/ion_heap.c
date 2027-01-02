@@ -300,9 +300,8 @@ static unsigned long ion_heap_shrink_scan(struct shrinker *shrinker,
 	if (heap->ops->shrink)
 		freed += heap->ops->shrink(heap, sc->gfp_mask, to_scan);
 
-	if (current->reclaim_state) {
+	if (current->reclaim_state)
 		current->reclaim_state->reclaimed_slab += (unsigned long)freed;
-	}
 
 	return freed;
 }

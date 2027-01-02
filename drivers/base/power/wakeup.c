@@ -123,6 +123,7 @@ static void wakeup_source_record(struct wakeup_source *ws)
 	unsigned long flags;
 
 	spin_lock_irqsave(&deleted_ws.lock, flags);
+
 	if (ws->event_count) {
 		deleted_ws.total_time =
 			ktime_add(deleted_ws.total_time, ws->total_time);
@@ -1049,10 +1050,9 @@ void global_print_active_locks_debug(struct wakeup_source *ws)
 	unsigned long flags;
 
 	spin_lock_irqsave(&ws->lock, flags);
-
-	if (ws->active) {
-		printk("active wake lock : %s,last_time:%lld\n", ws->name,ktime_to_ms(ws->last_time));
-	}
+	if (ws->active)
+		pr_info("active wake lock: %s, last_time: %lld\n",
+			ws->name, ktime_to_ms(ws->last_time));
 	spin_unlock_irqrestore(&ws->lock, flags);
 }
 
@@ -1060,6 +1060,7 @@ void global_print_active_locks(void)
 {
 	struct wakeup_source *ws;
 	int srcuidx;
+
 	srcuidx = srcu_read_lock(&wakeup_srcu);
 	list_for_each_entry_rcu(ws, &wakeup_sources, entry)
 		global_print_active_locks_debug(ws);

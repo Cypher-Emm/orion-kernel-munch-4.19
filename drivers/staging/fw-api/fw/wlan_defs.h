@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2013-2016, 2018-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2021-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Previously licensed under the ISC license by Qualcomm Atheros, Inc.
  *
@@ -43,6 +43,51 @@
  */
 #ifndef MAX_SPATIAL_STREAM
 #define MAX_SPATIAL_STREAM 3
+#endif
+
+/*
+ * NOTE: The CONFIG_160MHZ_SUPPORT is not used consistently - some code
+ * uses "#ifdef CONFIG_160MHZ_SUPPORT" while other code uses
+ * "#if CONFIG_160MHZ_SUPPORT".
+ * This use is being standardized in the recent versions of code to use
+ * #ifdef, but is being left as is in the legacy code branches.
+ * To minimize impact to legacy code branches, this file internally
+ * converts CONFIG_160MHZ_SUPPORT=0 to having CONFIG_160MHZ_SUPPORT
+ * undefined.
+ * For builds that explicitly set CONFIG_160MHZ_SUPPORT=0, the bottom of
+ * this file restores CONFIG_160MHZ_SUPPORT from being undefined to being 0.
+ */
+// OLD:
+//#ifndef CONFIG_160MHZ_SUPPORT
+//#define CONFIG_160MHZ_SUPPORT 0 /* default: 160 MHz channels not supported */
+//#endif
+// NEW:
+#ifdef CONFIG_160MHZ_SUPPORT
+  /* CONFIG_160MHZ_SUPPORT is explicitly enabled or explicitly disabled */
+  #if !CONFIG_160MHZ_SUPPORT
+    /* CONFIG_160MHZ_SUPPORT is explicitly disabled */
+    /* Change from CONFIG_160MHZ_SUPPORT=0 to CONFIG_160MHZ_SUPPORT=<undef> */
+    #undef CONFIG_160MHZ_SUPPORT
+    /*
+     * Set a flag to indicate this CONFIG_160MHZ_SUPPORT = 0 --> undef
+     * change has been done, so we can undo the change at the bottom
+     * of the file.
+     */
+    #define CONFIG_160MHZ_SUPPORT_UNDEF_WAR
+  #endif
+#else
+  /*
+   * For backwards compatibility, if CONFIG_160MHZ_SUPPORT is not defined,
+   * default it to 0, if this is either a host build or a Rome target build.
+   * This maintains the prior behavior for the host and Rome target builds.
+   */
+  #if defined(AR6320) || !defined(ATH_TARGET)
+    /*
+     * Set a flag to indicate that at the end of the file,
+     * CONFIG_160MHZ_SUPPORT should be set to 0.
+     */
+    #define CONFIG_160MHZ_SUPPORT_UNDEF_WAR
+  #endif
 #endif
 
 #ifndef SUPPORT_11AX
@@ -1261,6 +1306,15 @@ typedef enum {
     WLAN_DBG_DATA_STALL_RECOVERY_CONNECT_SSR,
 } wlan_dbg_data_stall_recovery_type_e;
 
+/*
+ * NOTE: If necessary, restore the explicit disabling of CONFIG_160MHZ_SUPPORT
+ * See the corresponding comment + pre-processor block at the top of the file.
+ */
+#ifdef CONFIG_160MHZ_SUPPORT_UNDEF_WAR
+    #define CONFIG_160MHZ_SUPPORT 0
+    #undef CONFIG_160MHZ_SUPPORT_UNDEF_WAR
+#endif
+
 /** MGMT RX REO Changes */
 /* Macros for having versioning info for compatibility check between host and firmware */
 #define MLO_SHMEM_MAJOR_VERSION 2
@@ -1700,7 +1754,6 @@ typedef enum {
 typedef enum {
     MLO_SHMEM_RECOVERY_CRASH_PARTNER_CHIPS = 1,
     MLO_SHMEM_RECOVER_NON_MLO_MODE = 2,
-    MLO_SHMEM_RECOVER_NON_CRASH_MLO_MODE = 3,
 } MLO_SHMEM_CHIP_RECOVERY_MODE;
 
 /* glb link info structures used for scratchpad memory (crash and recovery) */
